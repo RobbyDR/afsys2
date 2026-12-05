@@ -12,6 +12,7 @@
                     <button type="button" id="insight" class="btn btn-sm btn-warning" title="Insight">Insight</button>
                     <button type="button" id="jurnalkeuangan" class="btn btn-sm btn-primary" title="Jurnal Keuangan">Jurnal Keuangan</button>
                     <button type="button" id="potret" class="btn btn-sm btn-info" title="Posisi keuangan pada tanggal tertentu">Potret</button>
+                    <button type="button" id="afst" class="btn btn-sm btn-success" title="Sedekah & Tabungan">Afst</button>
                     <div class="btn-group" role="group">
                         <a href="#" id="grafik"
                             rel="noopener noreferrer"
@@ -115,6 +116,12 @@
                         <?php endforeach; ?>
                         <dt class="col-sm-4"><strong>SUPER TOTAL</strong></dt>
                         <dd class="col-sm-8"><strong><?= number_format(floatval($superSaldo), 0, ',', '.') ?> | <?= $superState ?><?= number_format(floatval($superDelta), 0, ',', '.') ?></strong></dd>
+                        <?php if ($kasAfst !== null): ?>
+                            <dt class="col-sm-4"><a href="<?= base_url('afst') ?>" title="Buka Afst (sedekah & tabungan)">Kas Afst</a></dt>
+                            <dd class="col-sm-8"><?= number_format(floatval($kasAfst), 0, ',', '.') ?></dd>
+                            <dt class="col-sm-4"><strong>TOTAL KAS</strong></dt>
+                            <dd class="col-sm-8"><strong><?= number_format(floatval($superSaldo + $kasAfst), 0, ',', '.') ?></strong> <small class="text-muted">(AFK + Afst)</small></dd>
+                        <?php endif; ?>
                     </dl>
                 </div>
             </div>
@@ -259,6 +266,7 @@
         });
         $("#updaterekap").click(() => window.location.href = '<?= base_url('afk/afkupdaterekap') ?>');
         $("#potret").click(() => window.location.href = '<?= base_url('afk/potret') ?>');
+        $("#afst").click(() => window.location.href = '<?= base_url('afst') ?>');
 
         $("#pilihbulan, #pilihtahun").on("change", afkgetrekaptanggal);
         $("#pilihtahun2").on("change", afkgetrekapbulan);

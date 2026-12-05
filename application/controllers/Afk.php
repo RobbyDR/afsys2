@@ -245,6 +245,10 @@ class Afk extends CI_Controller
 
         $data += $this->_susunSaldoAkun($akunSkr, $akunLalu);
 
+        // Kas Afst (sedekah + tabungan) untuk "TOTAL KAS" di dashboard. null = Afst belum dipasang.
+        $this->load->model('Afst_mod');
+        $data['kasAfst'] = $this->Afst_mod->afsttersedia() ? $this->Afst_mod->afstkasriil() : null;
+
         // Indikator "baterai" bulan ini. Pindah uang antar akun tidak ikut dihitung
         // (bukan io 'i'/'o'). Bulan dianggap sebagai satu "pengisian": pemasukan = 100%.
         $ioBulanIni = $this->Afk_mod->afkgettotalioperiode(date('Y-m-01'), date('Y-m-t'));
@@ -329,11 +333,6 @@ class Afk extends CI_Controller
         } else {
             echo 'error1';
         }
-    }
-
-    public function afkjurnalgetlastsaldo()
-    {
-        echo $this->Afk_mod->afkjurnalgetlastsaldo();
     }
 
     // AFK2: versi fix, tidak error kalau tbl_afkmain masih kosong
@@ -457,40 +456,12 @@ class Afk extends CI_Controller
         $this->afkrefreshallsaldo2();
     }
 
-    // Versi lama (kolom saku/bni/bnik), disimpan sementara sebagai jalur mundur.
-    public function afkrefreshallsaldo_lama()
-    {
-        $this->Afk_mod->afkrefreshallsaldo();
-        $this->afkupdaterekap(); //sekalian
-        $this->session->set_flashdata('success', 'Berhasil refresh saldo');
-        redirect("afk/afkjurnal");
-    }
-
     //==========REKAP
 
     // Tombol "Update Rekap" sekarang memakai logika baru (akun dinamis).
     public function afkupdaterekap()
     {
         $this->afkupdaterekap2();
-    }
-
-    // Versi lama (kolom saku/bni/bnik), disimpan sementara sebagai jalur mundur.
-    public function afkupdaterekap_lama()
-    {
-        $querycat = $this->Afk_mod->afkgetallcatdata()->result_array();
-        foreach ($querycat as $row) $this->Afk_mod->afkupdaterekapfast($row['id']);
-        // die;
-        $this->session->set_flashdata('success', 'Berhasil update rekap');
-        // Cek apakah ada halaman sebelumnya
-        $referer = $this->input->server('HTTP_REFERER');
-
-        if (!empty($referer)) {
-            // Kembali ke halaman sebelumnya
-            redirect($referer);
-        } else {
-            // Jika tidak ada referer, fallback ke afk/index
-            redirect("afk/index");
-        }
     }
 
     // =====================================================

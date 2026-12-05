@@ -96,15 +96,6 @@ class Afk_mod extends CI_model
         return $this->db->get();
     }
 
-    public function afkjurnalgetlastsaldo()
-    {
-        return $this->db
-            ->order_by('id', 'DESC')
-            ->from('tbl_afkmain')
-            ->get()
-            ->row_array()['saldo'];
-    }
-
     // AFK2: versi fix, tidak memicu "Undefined array key" saat tbl_afkmain masih kosong
     public function afkjurnalgetlastsaldo2()
     {
@@ -130,122 +121,9 @@ class Afk_mod extends CI_model
         return $this->db->get_where('tbl_afkcat', ['id' => $id])->row_array()['deskripsi'];
     }
 
-    public function afkjurnaltambah()
-    {
-        $catid = $this->input->post('catid', true);
-        $status = $this->afkjurnalgetio($catid);
-        if ($status == "o") {
-            $saku = -1 * abs($this->input->post('saku', true));
-            $bni = -1 * abs($this->input->post('bni', true));
-            $bnik = -1 * abs($this->input->post('bnik', true));
-        } else if ($status == "i") {
-            $saku = abs($this->input->post('saku', true));
-            $bni = abs($this->input->post('bni', true));
-            $bnik = abs($this->input->post('bnik', true));
-        } else {
-            $saku = $this->input->post('saku', true);
-            $bni = $this->input->post('bni', true);
-            $bnik = $this->input->post('bnik', true);
-        }
-        $data = [
-            "tanggal" => $this->input->post('tanggal', true),
-            "catid" => $catid,
-            "deskripsi" => $this->input->post('deskripsi', true),
-            "deskripsi2" => $this->input->post('deskripsi2', true),
-            "saku" => $saku,
-            "bni" => $bni,
-            "bnik" => $bnik,
-            "saldo" => $this->input->post('saldo', true)
-        ];
-
-        $this->db->insert('tbl_afkmain', $data);
-
-        //update visibility
-        $this->db->where('id', $catid);
-        $this->db->update('tbl_afkcat', ["visibility" => '1']);
-
-        // set cookie data untuk kenyamanan saat input data berikutnya
-        $cookie_tanggalafkjurnal = [ //tanggal
-            'name'   => 'tanggalafkjurnal',
-            'value'  => $data['tanggal'],
-            'expire' => '3600',
-            'domain' => '',
-            'path'   => '/',
-            'secure' => FALSE,
-            'httponly' => TRUE
-        ];
-        set_cookie($cookie_tanggalafkjurnal);
-
-        $cookie_catid = [ //catid
-            'name'   => 'catid',
-            'value'  => $data['catid'],
-            'expire' => '3600',
-            'domain' => '',
-            'path'   => '/',
-            'secure' => FALSE,
-            'httponly' => TRUE
-        ];
-        set_cookie($cookie_catid);
-    }
-
     public function afkjurnalgetdatabyid($id)
     {
         return $this->db->get_where('tbl_afkmain', ['id' => $id])->row_array();
-    }
-
-    public function afkjurnaledit($id)
-    {
-        $catid = $this->input->post('catid', true);
-        // $status = $this->afkjurnalgetio($catid);
-        // if ($status == "o") {
-        //     $saku = -1 * abs($this->input->post('saku', true));
-        //     $bni = -1 * abs($this->input->post('bni', true));
-        //     $bnik = -1 * abs($this->input->post('bnik', true));
-        // } else if ($status == "i") {
-        //     $saku = abs($this->input->post('saku', true));
-        //     $bni = abs($this->input->post('bni', true));
-        //     $bnik = abs($this->input->post('bnik', true));
-        // } else {
-        $saku = $this->input->post('saku', true);
-        $bni = $this->input->post('bni', true);
-        $bnik = $this->input->post('bnik', true);
-        // }
-        $data = [
-            "tanggal" => $this->input->post('tanggal', true),
-            "catid" => $catid,
-            "deskripsi" => $this->input->post('deskripsi', true),
-            "deskripsi2" => $this->input->post('deskripsi2', true),
-            "saku" => $saku,
-            "bni" => $bni,
-            "bnik" => $bnik,
-            "saldo" => $this->input->post('saldo', true)
-        ];
-
-        $this->db->where('id', $id);
-        $this->db->update('tbl_afkmain', $data);
-    }
-
-    public function afkrefreshallsaldo()
-    {
-        //query dulu
-        $query = $this->db->select('*')->from('tbl_afkmain')->order_by('id', 'asc')->get()->result_array();
-
-        //foreach
-        $saldo = 0;
-        foreach ($query as $row) {
-            // var_dump($row);
-            // echo '<br>';
-            $saldo = $saldo + (int)$row['saku'] + (int)$row['bni'] + (int)$row['bnik'];
-
-            //update ke tabel
-            $data = [
-                "saldo" => $saldo
-            ];
-
-            $this->db->where('id', $row['id']);
-            $this->db->update('tbl_afkmain', $data);
-        }
-        // die;
     }
 
     // AFK2: versi fix & optimasi.
@@ -274,71 +152,6 @@ class Afk_mod extends CI_model
             ) x ON x.id = t.id
             SET t.saldo = x.saldo_baru
         ");
-    }
-
-    //=======REKAP
-    public function afkupdaterekapfast($catid)
-    {
-        // === 1️⃣ Harian ===
-        $sql_harian = "
-        INSERT INTO tbl_afkrekap (jenis, jeniswaktu, waktu, nilai)
-        SELECT 
-            catid AS jenis,
-            'harian' AS jeniswaktu,
-            tanggal AS waktu,
-            SUM(saku + bni + bnik) AS nilai
-        FROM tbl_afkmain
-        WHERE catid = ?
-        GROUP BY tanggal, catid
-        ON DUPLICATE KEY UPDATE nilai = VALUES(nilai)
-    ";
-        $this->db->query($sql_harian, [$catid]);
-
-        // === 2️⃣ Bulanan ===
-        $sql_bulanan = "
-        INSERT INTO tbl_afkrekap (jenis, jeniswaktu, waktu, nilai)
-        SELECT 
-            catid AS jenis,
-            'bulanan' AS jeniswaktu,
-            DATE_FORMAT(tanggal, '%Y-%m-01') AS waktu,
-            SUM(saku + bni + bnik) AS nilai
-        FROM tbl_afkmain
-        WHERE catid = ?
-        GROUP BY YEAR(tanggal), MONTH(tanggal), catid
-        ON DUPLICATE KEY UPDATE nilai = VALUES(nilai)
-    ";
-        $this->db->query($sql_bulanan, [$catid]);
-
-        // === 3️⃣ Tahunan ===
-        $sql_tahunan = "
-        INSERT INTO tbl_afkrekap (jenis, jeniswaktu, waktu, nilai)
-        SELECT 
-            catid AS jenis,
-            'tahunan' AS jeniswaktu,
-            DATE_FORMAT(tanggal, '%Y-01-01') AS waktu,
-            SUM(saku + bni + bnik) AS nilai
-        FROM tbl_afkmain
-        WHERE catid = ?
-        GROUP BY YEAR(tanggal), catid
-        ON DUPLICATE KEY UPDATE nilai = VALUES(nilai)
-    ";
-        $this->db->query($sql_tahunan, [$catid]);
-
-        // === 4️⃣ 4EVER ===
-        // total dari seluruh data (akumulatif sepanjang masa)
-        $sql_4ever = "
-        INSERT INTO tbl_afkrekap (jenis, jeniswaktu, waktu, nilai)
-        SELECT
-            catid AS jenis,
-            '4ever' AS jeniswaktu,
-            MIN(DATE_FORMAT(tanggal, '%Y-01-01')) AS waktu,  -- waktu awal data pertama
-            SUM(saku + bni + bnik) AS nilai
-        FROM tbl_afkmain
-        WHERE catid = ?
-        GROUP BY catid
-        ON DUPLICATE KEY UPDATE nilai = VALUES(nilai)
-    ";
-        $this->db->query($sql_4ever, [$catid]);
     }
 
 
@@ -471,76 +284,12 @@ class Afk_mod extends CI_model
     // dihitung LANGSUNG dari tbl_afkmain (bukan tbl_afkrekap yang baru
     // ter-update saat tombol refresh dipencet) supaya datanya selalu
     // real-time untuk kartu ringkasan di dashboard.
-    // Catatan: nilai "out" hasilnya negatif (karena saku/bni/bnik untuk
-    // kategori io='o' memang disimpan negatif sejak diinput).
+    // Catatan: nilai "out" hasilnya negatif (nilai kategori io='o' memang
+    // disimpan negatif sejak diinput).
     public function afkgettotalioharian($tanggal = null)
     {
         if ($tanggal === null) $tanggal = date('Y-m-d');
         return $this->afkgettotalioperiode($tanggal, $tanggal);
-    }
-
-    public function afkgetsaldoskr($entitas)
-    {
-        //saku, bni, bnik
-        $query = $this->db->select($entitas)->from('tbl_afkmain')->get()->result_array();
-        $saldo = 0;
-        foreach ($query as $row) {
-            $saldo += $row[$entitas];
-        }
-
-        return $saldo;
-    }
-
-    public function afkgetsaldo1($entitas)
-    {
-        //cari tanggal hari ini
-        $tanggal = date('Y-m-d');
-        //kurangi sebulan sebelumnya
-        $tanggal1 = new DateTime($tanggal);
-        $tanggal1->sub(new DateInterval('P1M'));
-        //ambil bulan dan tahunnya
-        $tahun = $tanggal1->format('Y');
-        $bulan = $tanggal1->format('m');
-        //query db sesuai bulan dan tahun dengan sort desc
-        $where = ['MONTH(tanggal)' => $bulan, 'YEAR(tanggal)' => $tahun];
-        $query = $this->db->select('*')
-            ->from('tbl_afkmain')
-            ->where($where)
-            ->order_by('id', 'desc')
-            ->get()->row_array();
-        // ambil data pertama khususnya id
-        $id = $query['id'];
-        // var_dump($query);
-        // die;
-        $this->db->select_sum($entitas);
-        $this->db->where('id <=', $id);
-        $query = $this->db->get('tbl_afkmain')->result_array()[0][$entitas];
-        // var_dump($query);
-        // die;
-        return $query;
-    }
-
-    // AFK2: saldo satu akun (saku/bni/bnik) pada AKHIR BULAN LALU.
-    // Berbasis tanggal (SUM semua transaksi dengan tanggal <= hari terakhir
-    // bulan lalu), bukan berbasis id, jadi transaksi sisipan bertanggal
-    // lampau otomatis ikut terhitung. Kalau belum ada data, hasilnya 0.
-    public function afkgetsaldo1_2($entitas)
-    {
-        $akhirBulanLalu = date('Y-m-t', strtotime('first day of last month'));
-        return $this->afkgetsaldopertanggal($entitas, $akhirBulanLalu);
-    }
-
-    // Posisi (saldo) satu akun pada tanggal tertentu = jumlah semua transaksi
-    // sampai dengan tanggal itu. Dasar untuk fitur "potret keuangan" nanti.
-    public function afkgetsaldopertanggal($entitas, $tanggal)
-    {
-        if (!in_array($entitas, ['saku', 'bni', 'bnik'], true)) return 0;
-
-        $row = $this->db->select_sum($entitas)
-            ->where('tanggal <=', $tanggal)
-            ->get('tbl_afkmain')->row_array();
-
-        return (float) ($row[$entitas] ?? 0);
     }
 
     // Total pemasukan (io='i') & pengeluaran (io='o') dalam rentang tanggal
@@ -621,8 +370,8 @@ class Afk_mod extends CI_model
 
     // =====================================================================
     // AFK2 TAHAP 2b - AKUN DINAMIS (tbl_afkakun + tbl_afkmain_detail)
-    // Kolom lama saku/bni/bnik di tbl_afkmain tetap ikut diisi dari detail
-    // ("jalur mundur") sampai tahap 4, supaya kode lama masih konsisten.
+    // Nilai uang per akun disimpan di tbl_afkmain_detail (satu baris per akun
+    // yang nilainya tidak nol). Kolom lama saku/bni/bnik sudah tidak dipakai.
     // =====================================================================
 
     // Ekspresi SQL untuk merapikan angka DECIMAL jadi teks tanpa nol di belakang
@@ -733,7 +482,7 @@ class Afk_mod extends CI_model
         return $out;
     }
 
-    // Tulis ulang detail untuk akun-akun yang dikirim, lalu sinkronkan kolom lama.
+    // Tulis ulang detail untuk akun-akun yang dikirim.
     private function _simpanDetail($mainId, array $nilai)
     {
         foreach (array_keys($nilai) as $akunId) {
@@ -745,26 +494,6 @@ class Afk_mod extends CI_model
             if ($v != 0) $rows[] = ['main_id' => $mainId, 'akun_id' => $akunId, 'nilai' => $v];
         }
         if ($rows) $this->db->insert_batch('tbl_afkmain_detail', $rows);
-
-        $this->_syncKolomLama($mainId);
-    }
-
-    // Isi kolom lama saku/bni/bnik dari tbl_afkmain_detail (jalur mundur).
-    private function _syncKolomLama($mainId)
-    {
-        $kolom = function ($kode) {
-            return $this->_sqlRapi("IFNULL((SELECT SUM(d.nilai) FROM tbl_afkmain_detail d
-                JOIN tbl_afkakun a ON a.id = d.akun_id
-                WHERE d.main_id = m.id AND a.kode = '$kode'), 0)");
-        };
-        $this->db->query(
-            "UPDATE tbl_afkmain m SET
-                m.saku = " . $kolom('saku') . ",
-                m.bni  = " . $kolom('bni') . ",
-                m.bnik = " . $kolom('bnik') . "
-             WHERE m.id = ?",
-            [(int) $mainId]
-        );
     }
 
     private function _saldoAman($v)
@@ -790,9 +519,6 @@ class Afk_mod extends CI_model
             "catid"      => $catid,
             "deskripsi"  => $this->input->post('deskripsi', true),
             "deskripsi2" => $this->input->post('deskripsi2', true),
-            "saku"       => '0',
-            "bni"        => '0',
-            "bnik"       => '0',
             "saldo"      => $this->_saldoAman($this->input->post('saldo', true))
         ];
 
