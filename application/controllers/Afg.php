@@ -68,6 +68,7 @@ class Afg extends CI_Controller
             'perpos' => $this->Afg_mod->afgperpos(),
             'items'  => $this->Afg_mod->afgitemlist(),
             'harga'  => $this->Afg_mod->afghargalist(8),
+            'apiTerakhir' => $this->Afg_mod->afghargaterakhirapi(),
             'hariIni' => date('Y-m-d'),
             'posKode' => $this->Afg_mod->afgposkode(),
         ]);
@@ -82,6 +83,7 @@ class Afg extends CI_Controller
         $this->_layout('afg/harga', [
             'judul'   => 'AFG - Riwayat harga emas',
             'harga'   => $this->Afg_mod->afghargalist(),
+            'apiTerakhir' => $this->Afg_mod->afghargaterakhirapi(),
             'hariIni' => date('Y-m-d'),
         ]);
     }
@@ -111,6 +113,22 @@ class Afg extends CI_Controller
         $ada = $this->Afg_mod->afghargabytanggal($tgl) ? true : false;
         $this->Afg_mod->afghargasimpan($tgl, $jual, $buy, 'manual', $ket);
         $this->_pesan('Harga ' . $tgl . ($ada ? ' diperbarui.' : ' disimpan.'), 'success', $kembali);
+    }
+
+    // Tombol "Update harga": ambil harga terbaru dari API (sumber berurutan) dan, bila dicentang,
+    // tambal tanggal yang bolong dari riwayat API. Hanya berjalan lewat POST (klik tombol).
+    public function hargaupdate()
+    {
+        if (!$this->input->post()) redirect('afg');
+        $this->_wajibTerpasang();
+        $kembali = $this->input->post('kembali') === 'harga' ? 'afg/harga' : 'afg';
+
+        @set_time_limit(120);
+        $this->load->model('Afg_api');
+        $tambal = $this->input->post('tambal') ? true : false;
+        $lap = $this->Afg_api->update($tambal);
+        $p = $this->Afg_api->pesan($lap, $tambal);
+        $this->_pesan($p['teks'], $p['tipe'], $kembali);
     }
 
     public function hargahapus($tgl = null)

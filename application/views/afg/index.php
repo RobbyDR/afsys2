@@ -139,6 +139,18 @@ $jl = $ringkas['harga_jual'];
                             <button type="submit" class="btn btn-sm btn-primary w-100">Simpan harga</button>
                         </div>
                     </form>
+                    <hr class="my-3">
+                    <form action="<?= base_url('afg/hargaupdate') ?>" method="POST" class="d-flex flex-wrap gap-3 align-items-center"
+                        onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.textContent='Mengambil harga...';">
+                        <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
+                        <button type="submit" class="btn btn-sm btn-success">Update harga dari API</button>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="tambal" value="1" id="tambalI" checked>
+                            <label class="form-check-label small" for="tambalI">tambal tanggal yang bolong dari riwayat API</label>
+                        </div>
+                        <small class="text-muted">Sumber: logam-mulia-api (proyek komunitas, bukan API resmi Antam). Butuh internet dan bisa memakan beberapa detik.
+                            <?php $at = $apiTerakhir ?? null; if ($at): ?>Terakhir dari API: <strong><?= date('d-m-Y', strtotime($at['tanggal'])) ?></strong> (<?= html_escape($at['sumber']) ?>).<?php else: ?>Belum pernah memakai API.<?php endif; ?></small>
+                    </form>
                     <?php if ($harga): ?>
                         <p class="small text-muted mt-2 mb-0">Terakhir dicatat:
                             <?php foreach (array_slice($harga, 0, 3) as $h): ?>

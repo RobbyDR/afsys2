@@ -49,7 +49,33 @@ class Afg_mod extends CI_Model
                 sumber        = VALUES(sumber),
                 catatan       = VALUES(catatan),
                 mentah        = COALESCE(VALUES(mentah), mentah)
-        ", [$tgl, $jual, $buyback, $sumber, $catatan, $mentah]);
+        ", [$tgl, $jual, $buyback, $sumber, substr((string) $catatan, 0, 255), $mentah]);
+    }
+
+    // Menambal tanggal yang bolong: HANYA menambah bila tanggal itu belum ada (tidak pernah menimpa).
+    // Mengembalikan true bila benar-benar ditambahkan.
+    public function afghargasisip($tgl, $jual, $buyback, $sumber, $catatan = '', $mentah = null)
+    {
+        $this->db->query("
+            INSERT IGNORE INTO tbl_afg_harga (tanggal, harga_jual, harga_buyback, sumber, catatan, mentah)
+            VALUES (?, ?, ?, ?, ?, ?)", [$tgl, $jual, $buyback, $sumber, substr((string) $catatan, 0, 255), $mentah]);
+        return $this->db->affected_rows() > 0;
+    }
+
+    // Harga jual tercatat terdekat SEBELUM $tgl, maksimal $hari hari ke belakang (untuk penjaga lonjakan).
+    public function afghargasebelum($tgl, $hari)
+    {
+        $dari = date('Y-m-d', strtotime($tgl . ' -' . (int) $hari . ' days'));
+        return $this->db->select('tanggal, harga_jual')->where('harga_jual IS NOT NULL', null, false)
+            ->where('tanggal <', $tgl)->where('tanggal >=', $dari)->order_by('tanggal', 'DESC')->limit(1)
+            ->get('tbl_afg_harga')->row_array();
+    }
+
+    // Data harga terakhir yang berasal dari API (bukan input manual).
+    public function afghargaterakhirapi()
+    {
+        return $this->db->select('tanggal, sumber, updated_at')->where("sumber <> 'manual'", null, false)
+            ->order_by('tanggal', 'DESC')->limit(1)->get('tbl_afg_harga')->row_array();
     }
 
     public function afghargahapus($tgl)
