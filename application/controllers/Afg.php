@@ -71,6 +71,11 @@ class Afg extends CI_Controller
             'apiTerakhir' => $this->Afg_mod->afghargaterakhirapi(),
             'hariIni' => date('Y-m-d'),
             'posKode' => $this->Afg_mod->afgposkode(),
+            'transferOk' => $this->Afg_mod->afgtransfertersedia(),
+            'akunList' => $this->Afg_mod->afgakunlist(),
+            'posAfst' => $this->Afg_mod->afgposafst(),
+            'transaksi' => $this->Afg_mod->afgtransaksilist(10),
+            'tertaut' => $this->Afg_mod->afgitemtertaut(),
         ]);
     }
 
@@ -145,6 +150,35 @@ class Afg extends CI_Controller
     // ------------------------------------------------------------------
     // Batang emas
     // ------------------------------------------------------------------
+    // Baca pilihan dompet lawan dari form: lawan (tidak|afk|afst), akun_id, pos_afst.
+    // $nilai = total uang (wajib > 0 bila lawan dipilih). Mengembalikan ['lawan','akun','pos'] atau string galat.
+    private function _inputLawan($nilai)
+    {
+        $lawan = (string) $this->input->post('lawan', true);
+        if ($lawan === '') $lawan = 'tidak';
+        if (!in_array($lawan, ['tidak', 'afk', 'afst'], true)) return 'Pilihan dompet tidak dikenal.';
+        if ($lawan === 'tidak') return ['lawan' => 'tidak', 'akun' => null, 'pos' => null];
+
+        if (!$this->Afg_mod->afgtransfertersedia()) return 'Pencatatan uang belum aktif. Jalankan afg_03_uang.sql lebih dulu.';
+        if ($nilai === null || $nilai <= 0) return 'Isi harga (total) lebih dari 0 untuk mencatat uangnya ke AFK atau AFST.';
+
+        if ($lawan === 'afk') {
+            $akun = (string) $this->input->post('akun_id', true);
+            $ids = array_map('strval', array_column($this->Afg_mod->afgakunlist(), 'id'));
+            if (!ctype_digit($akun) || !in_array($akun, $ids, true)) return 'Akun AFK tidak valid atau tidak aktif.';
+            return ['lawan' => 'afk', 'akun' => (int) $akun, 'pos' => null];
+        }
+        $pos = (string) $this->input->post('pos_afst', true);
+        if (!in_array($pos, array_column($this->Afg_mod->afgposafst(), 'kode'), true)) return 'Pos AFST tidak valid atau tidak aktif.';
+        return ['lawan' => 'afst', 'akun' => null, 'pos' => $pos];
+    }
+
+    // Teks ringkas batang untuk keterangan catatan uang, mis. "Antam 5 g x2".
+    private function _ringkasBatang($merk, $gram, $qty)
+    {
+        return $merk . ' ' . rtrim(rtrim(number_format((float) $gram, 3, '.', ''), '0'), '.') . ' g x' . (int) $qty;
+    }
+
     // Ambil & validasi isian batang. Mengembalikan array data, atau string pesan galat.
     private function _inputBatang()
     {
@@ -187,8 +221,39 @@ class Afg extends CI_Controller
 
         $d = $this->_inputBatang();
         if (is_string($d)) $this->_pesan($d, 'danger', 'afg');
-        $this->Afg_mod->afgitemtambah($d);
-        $this->_pesan('Batang ' . $d['merk'] . ' ' . rtrim(rtrim(number_format($d['gram'], 3, '.', ''), '0'), '.') . ' g (' . $d['qty'] . ' keping) ditambahkan.', 'success', 'afg');
+
+        $w = $this->_inputLawan($d['harga_beli']);
+        if (is_string($w)) $this->_pesan($w, 'danger', 'afg');
+        if ($w['lawan'] !== 'tidak' && $d['asal'] === 'hadiah') {
+            $this->_pesan('Batang hadiah tidak punya catatan uang. Pilih "tidak dicatat".', 'danger', 'afg');
+        }
+        if ($w['lawan'] === 'afst') $d['pos_kode'] = $w['pos'];     // label pos AFG mengikuti pos AFST sumber dana
+
+        $ringkas = $this->_ringkasBatang($d['merk'], $d['gram'], $d['qty']);
+
+        // Satu transaksi database: batang + (bila dipilih) catatan uang di AFK/AFST. Gagal sebagian -> batal semua.
+        $this->db->trans_begin();
+        $id = $this->Afg_mod->afgitemtambah($d);
+        $ok = (bool) $id;
+        if ($ok && $w['lawan'] !== 'tidak') {
+            $ok = (bool) $this->Afg_mod->afgcatatuang('beli', $id, $d['tgl_dapat'], $d['harga_beli'], $w['lawan'], $w['akun'], $w['pos'], 'AFG beli: ' . $ringkas);
+        }
+        if (!$ok || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            $this->_pesan('Gagal menyimpan, semua perubahan dibatalkan (tidak ada yang tercatat setengah-setengah).', 'danger', 'afg');
+        }
+        $this->db->trans_commit();
+
+        $tujuan = ['tidak' => '', 'afk' => ' Uang keluar dari akun AFK.', 'afst' => ' Uang keluar dari pos AFST ' . $w['pos'] . '.'][$w['lawan']];
+        $tipe = 'success';
+        if ($w['lawan'] === 'afst') {
+            $sisa = $this->Afg_mod->afgsaldopos($w['pos']);
+            if ($sisa < 0) {
+                $tipe = 'warning';
+                $tujuan .= ' Perhatian: saldo pos ' . $w['pos'] . ' sekarang NEGATIF (Rp ' . number_format($sisa, 0, ',', '.') . '); uang di pos itu belum cukup.';
+            }
+        }
+        $this->_pesan('Batang ' . $ringkas . ' ditambahkan.' . $tujuan, $tipe, 'afg');
     }
 
     // Halaman ubah satu batang (+ tandai terjual)
@@ -205,6 +270,10 @@ class Afg extends CI_Controller
             'it'      => $it,
             'hariIni' => date('Y-m-d'),
             'posKode' => $this->Afg_mod->afgposkode(),
+            'transferOk' => $this->Afg_mod->afgtransfertersedia(),
+            'akunList' => $this->Afg_mod->afgakunlist(),
+            'posAfst' => $this->Afg_mod->afgposafst(),
+            'trx'     => $this->Afg_mod->afgtransaksibyitem($it['id']),
         ]);
     }
 
@@ -219,6 +288,15 @@ class Afg extends CI_Controller
 
         $d = $this->_inputBatang();
         if (is_string($d)) $this->_pesan($d, 'danger', $kembali);
+
+        // Batang yang pembeliannya tercatat di AFK/AFST: tanggal dan harga beli DIKUNCI (jumlah uangnya sudah tercatat di sana).
+        foreach ($this->Afg_mod->afgtransaksibyitem($it['id']) as $t) {
+            if ($t['jenis'] === 'beli') {
+                $d['tgl_dapat'] = $it['tgl_dapat'];
+                $d['tgl_perkiraan'] = (int) $it['tgl_perkiraan'];
+                $d['harga_beli'] = $it['harga_beli'];
+            }
+        }
         if ($it['tgl_jual'] !== null && $d['tgl_dapat'] > $it['tgl_jual']) {
             $this->_pesan('Tanggal dimiliki tidak boleh sesudah tanggal terjual (' . $it['tgl_jual'] . ').', 'danger', $kembali);
         }
@@ -232,11 +310,15 @@ class Afg extends CI_Controller
         $this->_wajibTerpasang();
 
         if (!$this->Afg_mod->afgitembyid($id)) $this->_pesan('Batang tidak ditemukan.', 'danger', 'afg');
+        if ($this->Afg_mod->afgtransaksibyitem($id)) {
+            $this->_pesan('Batang ini punya catatan uang di AFK/AFST. Batalkan catatan uangnya dulu (di halaman batang), baru batang bisa dihapus.', 'danger', 'afg/batang/' . (int) $id);
+        }
         $this->Afg_mod->afgitemhapus($id);
         $this->_pesan('Batang dihapus.', 'success', 'afg');
     }
 
     // Tandai terjual/dicairkan (tanpa catatan uang; keterhubungan ke AFK/AFST menyusul di tahap berikutnya).
+    // Tandai terjual/dicairkan. Uangnya bisa dicatat sekaligus ke AFK atau AFST (opsional).
     public function batangterjual($id = null)
     {
         if (!$this->input->post()) redirect('afg');
@@ -261,8 +343,24 @@ class Afg extends CI_Controller
             $this->_pesan('Jumlah keping yang dijual harus 1 sampai ' . (int) $it['qty'] . '.', 'danger', $kembali);
         }
 
-        if (!$this->Afg_mod->afgitemterjual($it['id'], $tgl, $harga, $keping)) $this->_pesan('Gagal menandai terjual, perubahan dibatalkan.', 'danger', $kembali);
-        $this->_pesan($keping . ' keping ' . $it['merk'] . ' ditandai terjual pada ' . $tgl . '.', 'success', 'afg');
+        $w = $this->_inputLawan($harga);
+        if (is_string($w)) $this->_pesan($w, 'danger', $kembali);
+
+        $ringkas = $this->_ringkasBatang($it['merk'], $it['gram'], $keping);
+        $this->db->trans_begin();
+        $idTerjual = $this->Afg_mod->afgitemterjual($it['id'], $tgl, $harga, $keping);
+        $ok = (bool) $idTerjual;
+        if ($ok && $w['lawan'] !== 'tidak') {
+            $ok = (bool) $this->Afg_mod->afgcatatuang('jual', $idTerjual, $tgl, $harga, $w['lawan'], $w['akun'], $w['pos'], 'AFG jual: ' . $ringkas);
+        }
+        if (!$ok || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            $this->_pesan('Gagal menandai terjual, semua perubahan dibatalkan.', 'danger', $kembali);
+        }
+        $this->db->trans_commit();
+
+        $tujuan = ['tidak' => '', 'afk' => ' Uang masuk ke akun AFK.', 'afst' => ' Uang masuk ke pos AFST ' . $w['pos'] . '.'][$w['lawan']];
+        $this->_pesan($keping . ' keping ' . $it['merk'] . ' ditandai terjual pada ' . $tgl . '.' . $tujuan, 'success', 'afg');
     }
 
     public function batangbatalterjual($id = null)
@@ -272,9 +370,27 @@ class Afg extends CI_Controller
 
         $it = $this->Afg_mod->afgitembyid($id);
         if (!$it) $this->_pesan('Batang tidak ditemukan.', 'danger', 'afg');
-        if ($it['tgl_jual'] === null) $this->_pesan('Batang ini belum ditandai terjual.', 'danger', 'afg/batang/' . (int) $it['id']);
+        $kembali = 'afg/batang/' . (int) $it['id'];
+        if ($it['tgl_jual'] === null) $this->_pesan('Batang ini belum ditandai terjual.', 'danger', $kembali);
+        foreach ($this->Afg_mod->afgtransaksibyitem($it['id']) as $t) {
+            if ($t['jenis'] === 'jual') {
+                $this->_pesan('Penjualan ini punya catatan uang di AFK/AFST. Batalkan catatan uangnya dulu, baru status terjual bisa dibatalkan.', 'danger', $kembali);
+            }
+        }
         $this->Afg_mod->afgitembatalterjual($it['id']);
-        $this->_pesan('Status terjual dibatalkan.', 'success', 'afg/batang/' . (int) $it['id']);
+        $this->_pesan('Status terjual dibatalkan.', 'success', $kembali);
+    }
+
+    // Batalkan satu catatan uang (hapus sisi AFK/AFST + penghubungnya). Batang tidak berubah.
+    public function batalcatat($trxId = null)
+    {
+        if (!$this->input->post()) redirect('afg');
+        $this->_wajibTerpasang();
+
+        $t = $this->Afg_mod->afgtransaksibyid($trxId);
+        if (!$t) $this->_pesan('Catatan uang tidak ditemukan.', 'danger', 'afg');
+        if (!$this->Afg_mod->afgbatalcatat($t['id'])) $this->_pesan('Gagal membatalkan catatan uang, tidak ada yang diubah.', 'danger', 'afg/batang/' . (int) $t['item_id']);
+        $this->_pesan('Catatan uang dibatalkan (' . ($t['lawan'] === 'afk' ? 'transaksi AFK dihapus' : 'gerak AFST ' . $t['pos_kode'] . ' dihapus') . ').', 'success', 'afg/batang/' . (int) $t['item_id']);
     }
 
     // ------------------------------------------------------------------

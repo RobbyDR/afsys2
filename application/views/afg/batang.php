@@ -5,6 +5,8 @@ $csrfN = $this->security->get_csrf_token_name();
 $csrfH = $this->security->get_csrf_hash();
 $terjual = $it['tgl_jual'] !== null;
 $id = (int) $it['id'];
+$kunci = false;   // pembelian tercatat di AFK/AFST -> tanggal & harga beli dikunci
+foreach ($trx as $t) { if ($t['jenis'] === 'beli') $kunci = true; }
 ?>
 <div class="container-fluid scrollarea">
     <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afg']); ?>
@@ -53,7 +55,7 @@ $id = (int) $it['id'];
                         </div>
                         <div class="col-sm-3">
                             <label class="form-label mb-0">Dimiliki sejak</label>
-                            <input type="date" name="tgl_dapat" class="form-control form-control-sm" value="<?= html_escape($it['tgl_dapat']) ?>" max="<?= html_escape($hariIni) ?>" required>
+                            <input type="date" name="tgl_dapat" class="form-control form-control-sm" value="<?= html_escape($it['tgl_dapat']) ?>" max="<?= html_escape($hariIni) ?>" required <?= $kunci ? 'readonly title="Terkunci: pembelian tercatat di AFK/AFST"' : '' ?>>
                         </div>
                         <div class="col-sm-3 d-flex align-items-end">
                             <div class="form-check">
@@ -63,7 +65,7 @@ $id = (int) $it['id'];
                         </div>
                         <div class="col-sm-3">
                             <label class="form-label mb-0">Harga beli total (opsional)</label>
-                            <input type="number" step="any" min="0" name="harga_beli" class="form-control form-control-sm" value="<?= $it['harga_beli'] === null ? '' : html_escape((string) (float) $it['harga_beli']) ?>">
+                            <input type="number" step="any" min="0" name="harga_beli" class="form-control form-control-sm" value="<?= $it['harga_beli'] === null ? '' : html_escape((string) (float) $it['harga_beli']) ?>" <?= $kunci ? 'readonly title="Terkunci: pembelian tercatat di AFK/AFST"' : '' ?>>
                         </div>
                         <div class="col-sm-9">
                             <label class="form-label mb-0">Catatan</label>
@@ -90,7 +92,7 @@ $id = (int) $it['id'];
                         </form>
                     <?php else: ?>
                         <h5 class="card-title">Tandai terjual / dicairkan</h5>
-                        <p class="text-muted small mb-2">Hanya mengubah catatan emas (nilai berhenti dihitung sejak tanggal jual). Pencatatan uangnya ke AFK atau AFST belum otomatis; ini menyusul di tahap berikutnya.
+                        <p class="text-muted small mb-2">Hanya mengubah catatan emas (nilai berhenti dihitung sejak tanggal jual). Pilih "Uang masuk ke" bila uangnya mau dicatat sekaligus di AFK atau AFST (butuh harga jual).
                             Bila hanya sebagian keping yang dijual, baris dipecah dan harga beli dibagi sebanding.</p>
                         <form action="<?= base_url('afg/batangterjual/' . $id) ?>" method="POST" class="row g-2 align-items-end">
                             <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
@@ -106,6 +108,28 @@ $id = (int) $it['id'];
                                 <label class="form-label mb-0">Harga jual total (opsional)</label>
                                 <input type="number" step="any" min="0" name="harga_jual" class="form-control form-control-sm">
                             </div>
+                        <?php if ($transferOk): ?>
+                            <div class="col-sm-3">
+                                <label class="form-label mb-0">Uang masuk ke</label>
+                                <select name="lawan" class="form-select form-select-sm lawan-sel" data-target="jual">
+                                    <option value="tidak">tidak dicatat di AFK/AFST</option>
+                                    <option value="afk">AFK (tambah ke akun)</option>
+                                    <option value="afst">AFST (tambah ke pos)</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-3 d-none" data-lawan="afk-jual">
+                                <label class="form-label mb-0">Akun AFK</label>
+                                <select name="akun_id" class="form-select form-select-sm">
+                                    <?php foreach ($akunList as $a): ?><option value="<?= (int) $a['id'] ?>"><?= html_escape($a['nama']) ?></option><?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-sm-3 d-none" data-lawan="afst-jual">
+                                <label class="form-label mb-0">Pos AFST</label>
+                                <select name="pos_afst" class="form-select form-select-sm">
+                                    <?php foreach ($posAfst as $p): ?><option value="<?= html_escape($p['kode']) ?>" <?= $p['kode'] === ($it['pos_kode'] ?? '') ? 'selected' : '' ?>><?= html_escape($p['kode']) ?> - <?= html_escape($p['nama']) ?></option><?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
                             <div class="col-sm-2">
                                 <button type="submit" class="btn btn-sm btn-warning w-100" onclick="return confirm('Tandai terjual?');">Tandai terjual</button>
                             </div>
@@ -113,6 +137,44 @@ $id = (int) $it['id'];
                     <?php endif; ?>
                 </div>
             </div>
+            <?php if ($transferOk && $trx): ?>
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Catatan uang batang ini</h5>
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-secondary"><tr><th>Tanggal</th><th>Jenis</th><th class="text-end">Uang</th><th>Dompet</th><th></th></tr></thead>
+                            <tbody>
+                                <?php foreach ($trx as $t): ?>
+                                    <tr>
+                                        <td><?= html_escape(date('d-m-Y', strtotime($t['tanggal']))) ?></td>
+                                        <td><?= $t['jenis'] === 'beli' ? 'Beli emas' : 'Cairkan emas' ?></td>
+                                        <td class="text-end"><?= $t['jenis'] === 'beli' ? '-' : '+' ?><?= $rp($t['nilai']) ?></td>
+                                        <td><?= $t['lawan'] === 'afk' ? 'AFK' : 'AFST ' . html_escape($t['pos_kode']) ?></td>
+                                        <td class="text-end">
+                                            <form action="<?= base_url('afg/batalcatat/' . (int) $t['id']) ?>" method="POST" class="d-inline"
+                                                onsubmit="return confirm('Batalkan catatan uang ini? Sisi <?= $t['lawan'] === 'afk' ? 'AFK' : 'AFST' ?> ikut dihapus; batangnya tetap.');">
+                                                <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Batalkan</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                        <?php if ($kunci): ?><p class="small text-muted mt-2 mb-0">Tanggal dimiliki dan harga beli terkunci selama catatan uang pembelian ada. Batalkan dulu bila perlu mengubahnya.</p><?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>
+
+<script>
+    $(document).ready(function() {
+        $('.lawan-sel').on('change', function() {
+            const t = $(this).data('target');
+            $('[data-lawan$="-' + t + '"]').addClass('d-none');
+            $('[data-lawan="' + this.value + '-' + t + '"]').removeClass('d-none');
+        });
+    });
+</script>

@@ -72,7 +72,8 @@
             const marker = d.labels.map((t, i) => d.tarik[t] ? seriRiil[i] : null);
 
             const datasets = rp ? [
-                    {label: 'Saldo riil', data: d.riil, borderColor: '#0d6efd', borderWidth: 2, pointRadius: 0},
+                    {label: d.total ? 'Kas' : 'Saldo riil', data: d.riil, borderColor: '#0d6efd', borderWidth: 2, pointRadius: 0},
+                    ...(d.total ? [{label: 'Kas + emas', data: d.total, borderColor: '#6f42c1', borderWidth: 2, pointRadius: 0}] : []),
                     {label: 'Saldo target', data: d.target, borderColor: '#6c757d', borderWidth: 2, borderDash: [6, 4], pointRadius: 0},
                     {label: 'Tujuan', data: d.tujuan, borderColor: '#198754', borderWidth: 1, borderDash: [2, 3], pointRadius: 0, stepped: true}
                 ] : [
@@ -160,7 +161,10 @@
                 $('#ringkas').html('<dt class="col-sm-3">-</dt><dd class="col-sm-9"></dd>');
                 return;
             }
-            let h = `<dt class="col-sm-3">Saldo riil</dt><dd class="col-sm-9">Rp ${fmt(r.saldo_riil)}</dd>` +
+            const adaEmas = r.emas !== null && r.emas !== undefined;
+            let h = `<dt class="col-sm-3">${adaEmas ? 'Saldo riil (kas)' : 'Saldo riil'}</dt><dd class="col-sm-9">Rp ${fmt(r.saldo_riil)}</dd>` +
+                (adaEmas ? `<dt class="col-sm-3">Emas (AFG)</dt><dd class="col-sm-9">Rp ${fmt(r.emas)}</dd>` +
+                    `<dt class="col-sm-3">Kas + emas</dt><dd class="col-sm-9"><strong>Rp ${fmt(r.total)}</strong> <small class="text-muted">- kurang dan progres dihitung dari angka ini</small></dd>` : '') +
                 `<dt class="col-sm-3">Saldo target</dt><dd class="col-sm-9">Rp ${fmt(r.saldo_target)} ` +
                 `<span class="${r.kurang < 0 ? 'text-danger' : 'text-success'}">(${r.kurang > 0 ? '+' : ''}${fmt(r.kurang)})</span></dd>`;
             if (r.progres !== null) h += `<dt class="col-sm-3">Progres</dt><dd class="col-sm-9">${pct(r.progres)} dari Rp ${fmt(r.tujuan)}</dd>`;

@@ -33,6 +33,21 @@ $namaBagian = ['sedekah' => 'Sedekah', 'tabungan' => 'Tabungan'];
                         <dt class="col-sm-4"><strong>TOTAL KAS RIIL</strong></dt>
                         <dd class="col-sm-8"><strong><?= $rp($kasAfk + $kasAfst) ?></strong>
                             <small class="text-muted">(harus sama dengan uang yang benar-benar ada)</small></dd>
+                        <?php if (!empty($emasInfo)): ?>
+                            <dt class="col-sm-4">Nilai emas (AFG)</dt>
+                            <dd class="col-sm-8">
+                                <?php if ($emasInfo['nilai'] !== null): ?>
+                                    <?= $rp($emasInfo['nilai']) ?>
+                                    <small class="text-muted">(<?= rtrim(rtrim(number_format($emasInfo['gram'], 3, ',', '.'), '0'), ',') ?> g, harga buyback; bukan uang tunai, tidak masuk TOTAL KAS)</small>
+                                <?php else: ?>
+                                    <span class="text-muted">belum ada harga buyback di AFG</span>
+                                <?php endif; ?>
+                            </dd>
+                            <?php if ($emasInfo['nilai'] !== null): ?>
+                                <dt class="col-sm-4"><strong>KEKAYAAN (kas + emas)</strong></dt>
+                                <dd class="col-sm-8"><strong><?= $rp($kasAfk + $kasAfst + $emasInfo['nilai']) ?></strong></dd>
+                            <?php endif; ?>
+                        <?php endif; ?>
                     </dl>
                 </div>
             </div>
@@ -46,9 +61,13 @@ $namaBagian = ['sedekah' => 'Sedekah', 'tabungan' => 'Tabungan'];
                                 <thead class="table-secondary">
                                     <tr>
                                         <th>Pos</th>
-                                        <th class="text-end">Saldo riil</th>
+                                        <th class="text-end"><?= $adaEmas ? 'Kas' : 'Saldo riil' ?></th>
+                                        <?php if ($adaEmas): ?>
+                                            <th class="text-end" title="Nilai emas AFG berlabel pos ini (harga buyback)">Emas (AFG)</th>
+                                            <th class="text-end" title="Kas + nilai emas">Kas + emas</th>
+                                        <?php endif; ?>
                                         <th class="text-end">Saldo target</th>
-                                        <th class="text-end" title="Saldo riil - saldo target. Negatif = tertinggal">Kurang</th>
+                                        <th class="text-end" title="<?= $adaEmas ? '(Kas + emas)' : 'Saldo riil' ?> - saldo target. Negatif = tertinggal">Kurang</th>
                                         <th style="min-width:150px">Progres</th>
                                         <th>Tenggat</th>
                                         <th class="text-end" title="(tujuan - saldo riil) / hari tersisa">Perlu / hari</th>
@@ -65,6 +84,14 @@ $namaBagian = ['sedekah' => 'Sedekah', 'tabungan' => 'Tabungan'];
                                             <td><a href="<?= base_url('afst/pos/' . $r['kode']) ?>"><?= html_escape($r['nama']) ?></a>
                                                 <small class="text-muted"><code><?= html_escape($r['kode']) ?></code></small></td>
                                             <td class="text-end"><?= $rp($r['saldo_riil']) ?></td>
+                                            <?php if ($adaEmas): ?>
+                                                <td class="text-end">
+                                                    <?php if ($r['emas'] !== null): ?><?= $rp($r['emas']) ?> <small class="text-muted"><?= rtrim(rtrim(number_format($r['emas_gram'], 3, ',', '.'), '0'), ',') ?> g</small>
+                                                    <?php elseif ($r['emas_tanpa_harga']): ?><span class="text-warning" title="Ada emas berlabel pos ini, tetapi belum ada harga buyback di AFG">?</span>
+                                                    <?php else: ?><span class="text-muted">-</span><?php endif; ?>
+                                                </td>
+                                                <td class="text-end"><?= $r['total'] !== null ? $rp($r['total']) : $rp($r['saldo_riil']) ?></td>
+                                            <?php endif; ?>
                                             <td class="text-end"><?= $rp($r['saldo_target']) ?></td>
                                             <td class="text-end <?= $r['kurang'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $r['kurang'] > 0 ? '+' : '' ?><?= $rp($r['kurang']) ?></td>
                                             <td>
@@ -96,6 +123,10 @@ $namaBagian = ['sedekah' => 'Sedekah', 'tabungan' => 'Tabungan'];
                                     <tr class="fw-bold">
                                         <td>Total <?= html_escape(strtolower($namaBagian[$bagian] ?? $bagian)) ?></td>
                                         <td class="text-end"><?= $rp($k['riil']) ?></td>
+                                        <?php if ($adaEmas): ?>
+                                            <td class="text-end"><?= $rp($k['emas']) ?></td>
+                                            <td class="text-end"><?= $rp($k['total']) ?></td>
+                                        <?php endif; ?>
                                         <td class="text-end"><?= $rp($k['target']) ?></td>
                                         <td class="text-end <?= $k['kurang'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $k['kurang'] > 0 ? '+' : '' ?><?= $rp($k['kurang']) ?></td>
                                         <td colspan="3"></td>

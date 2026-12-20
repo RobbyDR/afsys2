@@ -126,6 +126,7 @@ class Afg_mod extends CI_Model
         $keping = (int) $keping;
         if (!$it || $it['tgl_jual'] !== null || $keping < 1 || $keping > (int) $it['qty']) return false;
 
+        $idTerjual = (int) $id;
         $this->db->trans_start();
         if ($keping < (int) $it['qty']) {
             $beli = $it['harga_beli'] === null ? null : (float) $it['harga_beli'];
@@ -139,11 +140,12 @@ class Afg_mod extends CI_Model
                 'pos_kode' => $it['pos_kode'], 'tgl_jual' => $tglJual, 'harga_jual' => $hargaJual,
                 'catatan' => $it['catatan'], 'impor' => 0,
             ]);
+            $idTerjual = $this->db->insert_id();
         } else {
             $this->db->where('id', (int) $id)->update('tbl_afg_item', ['tgl_jual' => $tglJual, 'harga_jual' => $hargaJual]);
         }
         $this->db->trans_complete();
-        return $this->db->trans_status();
+        return $this->db->trans_status() ? $idTerjual : false;   // id baris yang terjual (baris baru bila dipecah)
     }
 
     public function afgitembatalterjual($id)
@@ -289,5 +291,195 @@ class Afg_mod extends CI_Model
         $b = $this->db->select_min('tgl_dapat', 'm')->get('tbl_afg_item')->row_array();
         $c = array_filter([$a['m'] ?? null, $b['m'] ?? null]);
         return $c ? min($c) : null;
+    }
+
+    // =====================================================================
+    // CATATAN UANG (tahap 3): beli & cairkan emas terhubung ke AFK / AFST
+    // Semua fungsi penulisan DIPANGGIL DI DALAM transaksi database milik pemanggil
+    // (controller memakai trans_start / trans_complete) supaya dua sisi selalu atomik.
+    // =====================================================================
+
+    public function afgcatidtransfer()
+    {
+        if (!$this->db->table_exists('tbl_afg_set')) return null;
+        $r = $this->db->get_where('tbl_afg_set', ['kunci' => 'catid_transfer'])->row_array();
+        return $r ? (int) $r['nilai'] : null;
+    }
+
+    // Fitur catatan uang aktif bila afg_03_uang.sql sudah dijalankan dan kategori Transfer AFG ada.
+    public function afgtransfertersedia()
+    {
+        return $this->db->table_exists('tbl_afg_transaksi') && $this->afgcatidtransfer() !== null
+            && $this->db->table_exists('tbl_afkmain') && $this->db->table_exists('tbl_afkmain_detail');
+    }
+
+    // Saldo riil sebuah pos AFST sampai hari ini (untuk peringatan saldo negatif).
+    public function afgsaldopos($kode)
+    {
+        if (!$this->db->table_exists('vw_afst_gerak')) return 0.0;
+        $r = $this->db->query("SELECT IFNULL(SUM(g.nilai), 0) AS s FROM vw_afst_gerak g JOIN tbl_afstpos p ON p.id = g.pos_id
+                               WHERE p.kode = ? AND g.tanggal <= CURDATE()", [$kode])->row_array();
+        return (float) $r['s'];
+    }
+
+    // Akun AFK aktif (untuk pilihan "dari/ke akun").
+    public function afgakunlist()
+    {
+        return $this->db->table_exists('tbl_afkakun')
+            ? $this->db->where('aktif', 1)->order_by('urutan', 'ASC')->order_by('id', 'ASC')->get('tbl_afkakun')->result_array()
+            : [];
+    }
+
+    // Pos AFST aktif (untuk pilihan "dari/ke pos").
+    public function afgposafst()
+    {
+        return $this->db->table_exists('tbl_afstpos')
+            ? $this->db->where('aktif', 1)->order_by('urutan', 'ASC')->get('tbl_afstpos')->result_array()
+            : [];
+    }
+
+    public function afgtransaksibyid($id)
+    {
+        return $this->db->get_where('tbl_afg_transaksi', ['id' => (int) $id])->row_array();
+    }
+
+    // Catatan uang satu batang (beli dan/atau jual).
+    public function afgtransaksibyitem($itemId)
+    {
+        if (!$this->db->table_exists('tbl_afg_transaksi')) return [];
+        return $this->db->where('item_id', (int) $itemId)->order_by('tanggal', 'ASC')->order_by('id', 'ASC')->get('tbl_afg_transaksi')->result_array();
+    }
+
+    // Daftar catatan uang terbaru + info batangnya.
+    public function afgtransaksilist($limit = 10)
+    {
+        if (!$this->db->table_exists('tbl_afg_transaksi')) return [];
+        return $this->db->query("
+            SELECT t.*, i.merk, i.gram, i.qty
+            FROM tbl_afg_transaksi t LEFT JOIN tbl_afg_item i ON i.id = t.item_id
+            ORDER BY t.tanggal DESC, t.id DESC LIMIT " . (int) $limit)->result_array();
+    }
+
+    // id batang yang punya catatan uang (untuk lencana di tabel).
+    public function afgitemtertaut()
+    {
+        if (!$this->db->table_exists('tbl_afg_transaksi')) return [];
+        $rows = $this->db->select('item_id, jenis, lawan')->get('tbl_afg_transaksi')->result_array();
+        $out = [];
+        foreach ($rows as $r) $out[(int) $r['item_id']][] = $r['jenis'] . ':' . $r['lawan'];
+        return $out;
+    }
+
+    // Catat uang untuk satu pembelian/penjualan: menulis sisi AFK atau AFST + baris penghubung.
+    //   $jenis 'beli' (uang KELUAR dari dompet) | 'jual' (uang MASUK ke dompet)
+    //   $lawan 'afk' (pakai $akunId) | 'afst' (pakai $posKode)
+    // Mengembalikan id baris penghubung. Kegagalan melempar false; pemanggil membatalkan transaksinya.
+    public function afgcatatuang($jenis, $itemId, $tgl, $nilai, $lawan, $akunId, $posKode, $ket)
+    {
+        $nilai = abs((float) $nilai);
+        if ($nilai <= 0 || !in_array($jenis, ['beli', 'jual'], true) || !in_array($lawan, ['afk', 'afst'], true)) return false;
+        $tanda = ($jenis === 'beli') ? -1 : 1;     // beli: uang keluar dari dompet; jual: masuk
+
+        $this->db->insert('tbl_afg_transaksi', [
+            'tanggal' => $tgl, 'jenis' => $jenis, 'item_id' => (int) $itemId, 'nilai' => $nilai,
+            'lawan' => $lawan, 'akun_id' => $lawan === 'afk' ? (int) $akunId : null,
+            'pos_kode' => $lawan === 'afst' ? $posKode : null, 'catatan' => substr($ket, 0, 255),
+        ]);
+        $trxId = $this->db->insert_id();
+        if (!$trxId) return false;
+
+        if ($lawan === 'afk') {
+            $kat = $this->afgcatidtransfer();
+            if ($kat === null) return false;
+            $this->db->insert('tbl_afkmain', [
+                'tanggal' => $tgl, 'catid' => (string) $kat, 'deskripsi' => substr($ket, 0, 255),
+                'deskripsi2' => 'afg#' . $trxId, 'saldo' => '0',
+            ]);
+            $mid = $this->db->insert_id();
+            if (!$mid) return false;
+            $this->db->insert('tbl_afkmain_detail', ['main_id' => $mid, 'akun_id' => (int) $akunId, 'nilai' => $tanda * $nilai]);
+            $this->db->where('id', $kat)->update('tbl_afkcat', ['visibility' => '1']);
+            $this->db->where('id', $trxId)->update('tbl_afg_transaksi', ['afk_main_id' => $mid]);
+            $this->load->model('Afk_mod');
+            $this->Afk_mod->afkrefreshallsaldo2();       // saldo berjalan AFK dihitung ulang (urut tanggal)
+        } else {
+            $pos = $this->db->get_where('tbl_afstpos', ['kode' => $posKode])->row_array();
+            if (!$pos) return false;
+            $this->db->insert('tbl_afstmain', [
+                'tanggal' => $tgl, 'pos_id' => (int) $pos['id'], 'jenis' => $jenis === 'beli' ? 'ke_emas' : 'dari_emas',
+                'nilai' => $tanda * $nilai, 'sumber' => 'langsung', 'keterangan' => substr($ket, 0, 255), 'impor' => 0,
+            ]);
+            $sid = $this->db->insert_id();
+            if (!$sid) return false;
+            $this->db->where('id', $trxId)->update('tbl_afg_transaksi', ['afst_main_id' => $sid]);
+        }
+        return $trxId;
+    }
+
+    // Batalkan satu catatan uang: hapus sisi AFK/AFST + baris penghubung. Batang TIDAK diubah.
+    public function afgbatalcatat($trxId)
+    {
+        $t = $this->afgtransaksibyid($trxId);
+        if (!$t) return false;
+        $this->db->trans_start();
+        if ($t['afk_main_id'] !== null) {
+            $this->db->where('main_id', (int) $t['afk_main_id'])->delete('tbl_afkmain_detail');
+            $this->db->where('id', (int) $t['afk_main_id'])->delete('tbl_afkmain');
+            $this->load->model('Afk_mod');
+            $this->Afk_mod->afkrefreshallsaldo2();
+        }
+        if ($t['afst_main_id'] !== null) {
+            $this->db->where('id', (int) $t['afst_main_id'])->where('impor', 0)->delete('tbl_afstmain');
+        }
+        $this->db->where('id', (int) $trxId)->delete('tbl_afg_transaksi');
+        $this->db->trans_complete();
+        return $this->db->trans_status();
+    }
+
+    // =====================================================================
+    // NILAI EMAS PER POS (dipakai AFST untuk progres "kas + emas")
+    // Aturan sama dengan grafik AFG: gramasi yang dimiliki pada tanggal itu x harga BUYBACK terakhir
+    // sebelum/pada tanggal itu. Batang berlabel pos 'umum' tidak dihitung ke pos mana pun.
+    // =====================================================================
+
+    // Per pos pada tanggal $tgl: [kode => ['gram' => float, 'nilai' => float|null]]. nilai null = belum ada harga buyback.
+    public function afgnilaipos($tgl)
+    {
+        if (!$this->afgtersedia()) return [];
+        $b = $this->db->select('harga_buyback')->where('harga_buyback IS NOT NULL', null, false)->where('tanggal <=', $tgl)
+            ->order_by('tanggal', 'DESC')->limit(1)->get('tbl_afg_harga')->row_array();
+        $harga = $b ? (float) $b['harga_buyback'] : null;
+        $rows = $this->db->query("
+            SELECT pos_kode, SUM(qty * gram) AS gram FROM tbl_afg_item
+            WHERE tgl_dapat <= ? AND (tgl_jual IS NULL OR ? < tgl_jual) GROUP BY pos_kode", [$tgl, $tgl])->result_array();
+        $out = [];
+        foreach ($rows as $r) {
+            $g = (float) $r['gram'];
+            $out[$r['pos_kode']] = ['gram' => $g, 'nilai' => $harga === null ? null : $g * $harga];
+        }
+        return $out;
+    }
+
+    // Deret nilai emas satu pos untuk daftar tanggal 'Y-m-d' (urut naik). Mengembalikan array sejajar
+    // (float, atau null bila ada emas tetapi belum ada harga buyback), atau null bila pos ini tidak punya batang berlabel.
+    public function afgnilaiposseri($posKode, array $tanggalList)
+    {
+        if (!$this->afgtersedia()) return null;
+        $items = $this->db->select('gram, qty, tgl_dapat, tgl_jual')->where('pos_kode', $posKode)->get('tbl_afg_item')->result_array();
+        if (!$items) return null;
+        $harga = $this->db->select('tanggal, harga_buyback')->where('harga_buyback IS NOT NULL', null, false)
+            ->order_by('tanggal', 'ASC')->get('tbl_afg_harga')->result_array();
+
+        $out = [];
+        $i = 0; $n = count($harga); $skr = null;
+        foreach ($tanggalList as $d) {
+            while ($i < $n && $harga[$i]['tanggal'] <= $d) { $skr = (float) $harga[$i]['harga_buyback']; $i++; }
+            $gram = 0.0;
+            foreach ($items as $it) {
+                if ($it['tgl_dapat'] <= $d && ($it['tgl_jual'] === null || $d < $it['tgl_jual'])) $gram += (float) $it['qty'] * (float) $it['gram'];
+            }
+            $out[] = ($gram == 0.0) ? 0.0 : ($skr === null ? null : round($gram * $skr, 2));
+        }
+        return $out;
     }
 }

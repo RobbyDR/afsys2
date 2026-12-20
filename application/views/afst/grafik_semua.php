@@ -70,8 +70,8 @@
                             data: {
                                 labels: d.labels,
                                 datasets: [{
-                                        label: 'Saldo riil',
-                                        data: p.riil,
+                                        label: p.total ? 'Kas + emas' : 'Saldo riil',
+                                        data: p.total || p.riil,
                                         borderColor: '#0d6efd',
                                         borderWidth: 2,
                                         pointRadius: 0
@@ -124,7 +124,7 @@
                                 .toggleClass('bg-success', r.progres !== null && r.progres >= 100)
                                 .toggleClass('bg-primary', r.progres !== null && r.progres < 100)
                                 .toggleClass('bg-secondary', r.progres === null);
-                            $('#info-' + p.kode).html(`Riil <strong>${fmt(r.saldo_riil)}</strong> &middot; target ${fmt(r.saldo_target)} &middot; ` +
+                            $('#info-' + p.kode).html(`${r.total !== null && r.total !== undefined ? 'Kas + emas' : 'Riil'} <strong>${fmt(r.total !== null && r.total !== undefined ? r.total : r.saldo_riil)}</strong> &middot; target ${fmt(r.saldo_target)} &middot; ` +
                                 `<span class="${r.kurang < 0 ? 'text-danger' : 'text-success'}">${r.kurang > 0 ? '+' : ''}${fmt(r.kurang)}</span>`);
                         } else {
                             $('#info-' + p.kode).text('-');

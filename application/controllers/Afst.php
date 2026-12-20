@@ -62,14 +62,18 @@ class Afst extends CI_Controller
 
         // Kelompokkan per bagian + subtotal
         $kelompok = [];
+        $adaEmas = false;     // true bila ada pos yang punya emas berlabel (AFG): tampilkan kolom Emas dan Kas + emas
         foreach ($this->Afst_mod->afstgetposisi($tanggal) as $r) {
             foreach (['saldo_riil', 'saldo_target', 'kurang'] as $f) $r[$f] = (float) $r[$f];
+            if ($r['emas'] !== null || $r['emas_tanpa_harga']) $adaEmas = true;
             $b = $r['bagian'];
-            if (!isset($kelompok[$b])) $kelompok[$b] = ['baris' => [], 'riil' => 0, 'target' => 0, 'kurang' => 0];
+            if (!isset($kelompok[$b])) $kelompok[$b] = ['baris' => [], 'riil' => 0, 'target' => 0, 'kurang' => 0, 'emas' => 0, 'total' => 0];
             $kelompok[$b]['baris'][] = $r;
             $kelompok[$b]['riil']   += $r['saldo_riil'];
             $kelompok[$b]['target'] += $r['saldo_target'];
             $kelompok[$b]['kurang'] += $r['kurang'];
+            $kelompok[$b]['emas']   += (float) ($r['emas'] ?? 0);
+            $kelompok[$b]['total']  += $r['saldo_riil'] + (float) ($r['emas'] ?? 0);
         }
 
         $kasAfst = $this->Afst_mod->afstkasriil($tanggal);
@@ -82,6 +86,8 @@ class Afst extends CI_Controller
             'kelompok' => $kelompok,
             'kasAfst'  => $kasAfst,
             'kasAfk'   => $kasAfk,
+            'adaEmas'  => $adaEmas,
+            'emasInfo' => $this->Afst_mod->afstemasinfo($tanggal),   // emas AFG seluruhnya (tidak masuk TOTAL KAS)
         ]);
     }
 
@@ -156,6 +162,9 @@ class Afst extends CI_Controller
 
         if ((int) $g['impor'] === 1) {
             $this->_pesan('Catatan hasil impor Excel tidak bisa dihapus dari sini.', 'danger', $kembali);
+        }
+        if ($this->Afst_mod->afstgerakterkaitafg($g['id'])) {
+            $this->_pesan('Catatan ini berasal dari AFG (beli/cairkan emas). Batalkan lewat halaman batang di AFG.', 'danger', $kembali);
         }
         $this->Afst_mod->afsthapusgerak($id);
         $this->_pesan('Catatan dihapus.', 'success', $kembali);
@@ -541,6 +550,8 @@ class Afst extends CI_Controller
                 'tenggat'        => $r['tenggat'],
                 'hari_tersisa'   => $r['hari_tersisa'] === null ? null : (int) $r['hari_tersisa'],
                 'perlu_per_hari' => $r['perlu_per_hari'] === null ? null : (float) $r['perlu_per_hari'],
+                'emas'           => $r['emas'] === null ? null : (float) $r['emas'],
+                'total'          => $r['total'] === null ? null : (float) $r['total'],
             ];
         }
         $mundur = ['3b' => '-3 months', '6b' => '-6 months', '12b' => '-12 months'];
@@ -563,11 +574,11 @@ class Afst extends CI_Controller
             }
             $hasil = ['rentang' => $rentang, 'dari' => $dari, 'sampai' => $hariIni, 'labels' => [], 'pos' => []];
             foreach ($posList as $p) {
-                $sr = $this->Afst_mod->afstserie($p['id'], $dari, $hariIni, 120, false);
+                $sr = $this->Afst_mod->afstserie($p['id'], $dari, $hariIni, 120, false, $p['kode']);
                 $hasil['labels'] = $sr['labels'];
                 $hasil['pos'][] = [
                     'kode' => $p['kode'], 'nama' => $p['nama'], 'bagian' => $p['bagian'],
-                    'riil' => $sr['riil'], 'target' => $sr['target'],
+                    'riil' => $sr['riil'], 'target' => $sr['target'], 'total' => $sr['total'] ?? null,
                     'ringkas' => $ringkas[$p['kode']] ?? null,
                 ];
             }
@@ -595,7 +606,7 @@ class Afst extends CI_Controller
             if ($mulaiPos !== null && $dari < $mulaiPos) $dari = $mulaiPos;   // tidak menampilkan ruang kosong sebelum pos dimulai
         }
 
-        $sr = $this->Afst_mod->afstserie($pos['id'], $dari, $sampai, 220, true);
+        $sr = $this->Afst_mod->afstserie($pos['id'], $dari, $sampai, 220, true, $pos['kode']);
         $sr['pos']     = ['kode' => $pos['kode'], 'nama' => $pos['nama'], 'bagian' => $pos['bagian']];
         $sr['rentang'] = $rentang;
         $sr['dari']    = $dari;
