@@ -139,6 +139,18 @@ $jl = $ringkas['harga_jual'];
                             <button type="submit" class="btn btn-sm btn-primary w-100">Simpan harga</button>
                         </div>
                     </form>
+                    <hr class="my-3">
+                    <form action="<?= base_url('afg/hargaupdate') ?>" method="POST" class="d-flex flex-wrap gap-3 align-items-center"
+                        onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.textContent='Mengambil harga...';">
+                        <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
+                        <button type="submit" class="btn btn-sm btn-success">Update harga dari API</button>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="tambal" value="1" id="tambalI" checked>
+                            <label class="form-check-label small" for="tambalI">tambal tanggal yang bolong dari riwayat API</label>
+                        </div>
+                        <small class="text-muted">Sumber: logam-mulia-api (proyek komunitas, bukan API resmi Antam). Butuh internet dan bisa memakan beberapa detik.
+                            <?php $at = $apiTerakhir ?? null; if ($at): ?>Terakhir dari API: <strong><?= date('d-m-Y', strtotime($at['tanggal'])) ?></strong> (<?= html_escape($at['sumber']) ?>).<?php else: ?>Belum pernah memakai API.<?php endif; ?></small>
+                    </form>
                     <?php if ($harga): ?>
                         <p class="small text-muted mt-2 mb-0">Terakhir dicatat:
                             <?php foreach (array_slice($harga, 0, 3) as $h): ?>
@@ -174,7 +186,10 @@ $jl = $ringkas['harga_jual'];
                                 <?php foreach ($aktif as $i): ?>
                                     <?php $tg = (float) $i['gram'] * (int) $i['qty']; ?>
                                     <tr>
-                                        <td><?= html_escape($i['merk']) ?></td>
+                                        <td><?= html_escape($i['merk']) ?>
+                                            <?php foreach (($tertaut[(int) $i['id']] ?? []) as $x): [$jn, $lw] = explode(':', $x); ?>
+                                                <span class="badge bg-info text-dark" title="Catatan uang: <?= $jn === 'beli' ? 'dibeli dari' : 'dijual ke' ?> <?= strtoupper($lw) ?>"><?= $jn === 'beli' ? 'beli' : 'jual' ?> <?= strtoupper($lw) ?></span>
+                                            <?php endforeach; ?></td>
                                         <td class="text-end"><?= $fg($i['gram']) ?></td>
                                         <td class="text-end"><?= (int) $i['qty'] ?></td>
                                         <td class="text-end"><?= $fg($tg) ?></td>
@@ -235,6 +250,42 @@ $jl = $ringkas['harga_jual'];
                 </div>
             <?php endif; ?>
 
+            <?php if ($transferOk): ?>
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Catatan uang AFG <small class="text-muted fs-6">(terbaru)</small></h5>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-secondary">
+                                    <tr><th>Tanggal</th><th>Jenis</th><th>Batang</th><th class="text-end">Uang</th><th>Dompet</th><th></th></tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($transaksi as $t): ?>
+                                        <tr>
+                                            <td><?= $tgl($t['tanggal']) ?></td>
+                                            <td><?= $t['jenis'] === 'beli' ? 'Beli emas' : 'Cairkan emas' ?></td>
+                                            <td><a href="<?= base_url('afg/batang/' . (int) $t['item_id']) ?>"><?= html_escape($t['merk'] . ' ' . $fg($t['gram']) . ' g x' . (int) $t['qty']) ?></a></td>
+                                            <td class="text-end <?= $t['jenis'] === 'beli' ? 'text-danger' : 'text-success' ?>"><?= $t['jenis'] === 'beli' ? '-' : '+' ?><?= $rp($t['nilai']) ?></td>
+                                            <td><?= $t['lawan'] === 'afk' ? 'AFK' : 'AFST ' . html_escape($t['pos_kode']) ?></td>
+                                            <td class="text-end">
+                                                <form action="<?= base_url('afg/batalcatat/' . (int) $t['id']) ?>" method="POST" class="d-inline"
+                                                    onsubmit="return confirm('Batalkan catatan uang ini? Sisi <?= $t['lawan'] === 'afk' ? 'AFK' : 'AFST' ?> ikut dihapus; batangnya tetap.');">
+                                                    <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0">Batalkan</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    <?php if (!$transaksi): ?>
+                                        <tr><td colspan="6" class="text-muted text-center">Belum ada. Beli atau cairkan emas dengan memilih dompet AFK/AFST akan tercatat di sini.</td></tr>
+                                    <?php endif; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <!-- Tambah batang -->
             <div class="card mb-3">
                 <div class="card-body">
@@ -275,6 +326,28 @@ $jl = $ringkas['harga_jual'];
                                 <?php foreach ($posKode as $k): ?><option value="<?= html_escape($k) ?>"><?= html_escape($k) ?></option><?php endforeach; ?>
                             </select>
                         </div>
+                        <?php if ($transferOk): ?>
+                            <div class="col-sm-3">
+                                <label class="form-label mb-0">Dana dari</label>
+                                <select name="lawan" class="form-select form-select-sm lawan-sel" data-target="tambah">
+                                    <option value="tidak">tidak dicatat di AFK/AFST</option>
+                                    <option value="afk">AFK (potong dari akun)</option>
+                                    <option value="afst">AFST (potong dari pos)</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-3 d-none" data-lawan="afk-tambah">
+                                <label class="form-label mb-0">Akun AFK</label>
+                                <select name="akun_id" class="form-select form-select-sm">
+                                    <?php foreach ($akunList as $a): ?><option value="<?= (int) $a['id'] ?>"><?= html_escape($a['nama']) ?></option><?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-sm-3 d-none" data-lawan="afst-tambah">
+                                <label class="form-label mb-0">Pos AFST</label>
+                                <select name="pos_afst" class="form-select form-select-sm">
+                                    <?php foreach ($posAfst as $p): ?><option value="<?= html_escape($p['kode']) ?>" <?= '' ?>><?= html_escape($p['kode']) ?> - <?= html_escape($p['nama']) ?></option><?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
                         <div class="col-sm-10">
                             <label class="form-label mb-0">Catatan</label>
                             <input type="text" name="catatan" class="form-control form-control-sm" maxlength="255">
@@ -283,7 +356,9 @@ $jl = $ringkas['harga_jual'];
                             <button type="submit" class="btn btn-sm btn-primary w-100">Tambah</button>
                         </div>
                     </form>
-                    <p class="text-muted small mt-2 mb-0">Gram = gramasi SATU keping. Beberapa keping yang sama cukup satu baris dengan jumlah keping. Harga beli = total untuk semua keping.</p>
+                    <p class="text-muted small mt-2 mb-0">Gram = gramasi SATU keping. Beberapa keping yang sama cukup satu baris dengan jumlah keping. Harga beli = total untuk semua keping.
+                        <?php if ($transferOk): ?>Bila "Dana dari" AFK atau AFST dipilih, uangnya otomatis dipotong di sana (satu kali input, dua sisi tercatat). Batang hadiah: pilih "tidak dicatat".
+                        <?php else: ?><span class="text-warning">Pencatatan uang ke AFK/AFST belum aktif: jalankan afg_03_uang.sql.</span><?php endif; ?></p>
                 </div>
             </div>
         </div>
@@ -346,5 +421,10 @@ $jl = $ringkas['harga_jual'];
             muat($(this).data('rentang'));
         });
         muat('semua');
+        $('.lawan-sel').on('change', function() {
+            const t = $(this).data('target');
+            $('[data-lawan$="-' + t + '"]').addClass('d-none');
+            $('[data-lawan="' + this.value + '-' + t + '"]').removeClass('d-none');
+        });
     });
 </script>

@@ -102,6 +102,13 @@ class Afst_mod extends CI_Model
 
     // Hanya gerak yang dicatat sendiri di aplikasi (impor = 0) yang boleh dihapus;
     // hasil impor Excel dan transaksi AFK tidak bisa dihapus dari sini.
+    // Gerak AFST yang dicatat dari AFG (beli/cairkan emas) hanya boleh dibatalkan lewat AFG.
+    public function afstgerakterkaitafg($id)
+    {
+        return $this->db->table_exists('tbl_afg_transaksi')
+            && $this->db->where('afst_main_id', (int) $id)->count_all_results('tbl_afg_transaksi') > 0;
+    }
+
     public function afsthapusgerak($id)
     {
         $this->db->where(['id' => (int) $id, 'impor' => 0])->delete('tbl_afstmain');

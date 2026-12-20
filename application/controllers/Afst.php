@@ -157,6 +157,9 @@ class Afst extends CI_Controller
         if ((int) $g['impor'] === 1) {
             $this->_pesan('Catatan hasil impor Excel tidak bisa dihapus dari sini.', 'danger', $kembali);
         }
+        if ($this->Afst_mod->afstgerakterkaitafg($g['id'])) {
+            $this->_pesan('Catatan ini berasal dari AFG (beli/cairkan emas). Batalkan lewat halaman batang di AFG.', 'danger', $kembali);
+        }
         $this->Afst_mod->afsthapusgerak($id);
         $this->_pesan('Catatan dihapus.', 'success', $kembali);
     }

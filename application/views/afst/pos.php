@@ -215,7 +215,7 @@ $saldoRiil = $ringkasan ? (float) $ringkasan['saldo_riil'] : 0;
                                     <?php
                                     if ($g['asal'] === 'afk') { $asal = 'AFK'; $badge = 'bg-info'; }
                                     elseif ($g['sumber'] === 'histori') { $asal = 'Excel'; $badge = 'bg-secondary'; }
-                                    else { $asal = ($g['jenis'] === 'tarik') ? 'Tarik' : ucfirst($g['jenis']); $badge = 'bg-warning text-dark'; }
+                                    else { $asal = ['tarik' => 'Tarik', 'ke_emas' => 'Ke AFG', 'dari_emas' => 'Dari AFG'][$g['jenis']] ?? ucfirst($g['jenis']); $badge = 'bg-warning text-dark'; }
                                     ?>
                                     <tr>
                                         <td><?= html_escape($g['tanggal']) ?></td>
