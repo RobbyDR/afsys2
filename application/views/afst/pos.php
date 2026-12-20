@@ -31,8 +31,19 @@ $saldoRiil = $ringkasan ? (float) $ringkasan['saldo_riil'] : 0;
                             <?php endif; ?>
                             - <a href="<?= base_url('afst/kelola') ?>">atur</a></p>
                         <dl class="row mb-0">
-                            <dt class="col-sm-3">Saldo riil</dt>
+                            <dt class="col-sm-3"><?= $ringkasan['emas'] !== null ? 'Saldo riil (kas)' : 'Saldo riil' ?></dt>
                             <dd class="col-sm-9"><?= $rp($ringkasan['saldo_riil']) ?></dd>
+                            <?php if ($ringkasan['emas'] !== null): ?>
+                                <dt class="col-sm-3">Emas (AFG)</dt>
+                                <dd class="col-sm-9"><?= $rp($ringkasan['emas']) ?>
+                                    <small class="text-muted">(<?= rtrim(rtrim(number_format($ringkasan['emas_gram'], 3, ',', '.'), '0'), ',') ?> g berlabel pos ini, harga buyback)</small></dd>
+                                <dt class="col-sm-3">Kas + emas</dt>
+                                <dd class="col-sm-9"><strong><?= $rp($ringkasan['total']) ?></strong>
+                                    <small class="text-muted">- kurang, progres, dan perlu per hari dihitung dari angka ini</small></dd>
+                            <?php elseif ($ringkasan['emas_tanpa_harga']): ?>
+                                <dt class="col-sm-3">Emas (AFG)</dt>
+                                <dd class="col-sm-9"><span class="text-warning">ada emas berlabel pos ini, tetapi belum ada harga buyback di AFG, jadi belum dinilai</span></dd>
+                            <?php endif; ?>
                             <dt class="col-sm-3">Saldo target</dt>
                             <dd class="col-sm-9"><?= $rp($ringkasan['saldo_target']) ?>
                                 <span class="<?= $ringkasan['kurang'] < 0 ? 'text-danger' : 'text-success' ?>">

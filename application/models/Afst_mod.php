@@ -12,10 +12,56 @@ class Afst_mod extends CI_Model
 
     // Posisi semua pos aktif pada tanggal $tgl (query S di afst_03_saldo_dan_cek.sql).
     //   saldo_riil / saldo_target / kurang / progres_persen / perlu_per_hari lihat komentar di file itu.
+    // AFG (emas) opsional: Afg_mod bila filenya ada dan tabelnya terpasang, selain itu null.
+    private function _afg()
+    {
+        static $m = null, $dicek = false;
+        if (!$dicek) {
+            $dicek = true;
+            if (file_exists(APPPATH . 'models/Afg_mod.php') && $this->db->table_exists('tbl_afg_item') && $this->db->table_exists('tbl_afg_harga')) {
+                $this->load->model('Afg_mod');
+                $m = $this->Afg_mod;
+            }
+        }
+        return $m;
+    }
+
+    // Emas berlabel pos pada tanggal $tgl: [kode => ['gram', 'nilai']] (kosong bila AFG tidak ada).
+    public function afstemaspos($tgl)
+    {
+        $a = $this->_afg();
+        if (!$a) return [];
+        $r = $a->afgnilaipos($tgl);
+        unset($r['umum']);                     // 'umum' bukan pos AFST
+        return $r;
+    }
+
+    // Nilai emas seluruhnya (termasuk 'umum') pada $tgl: ['gram', 'nilai'|null]; null bila tidak ada emas sama sekali.
+    public function afstemasinfo($tgl)
+    {
+        $a = $this->_afg();
+        if (!$a) return null;
+        $semua = $a->afgnilaipos($tgl);
+        if (!$semua) return null;
+        $gram = 0.0; $nilai = 0.0; $adaHarga = true;
+        foreach ($semua as $e) {
+            $gram += $e['gram'];
+            if ($e['nilai'] === null) $adaHarga = false; else $nilai += $e['nilai'];
+        }
+        return $gram > 0 ? ['gram' => $gram, 'nilai' => $adaHarga ? $nilai : null] : null;
+    }
+
+    // Deret nilai emas satu pos untuk daftar tanggal (lihat Afg_mod::afgnilaiposseri); null bila tidak ada.
+    public function afstemasseri($kode, array $tanggalList)
+    {
+        $a = $this->_afg();
+        return $a ? $a->afgnilaiposseri($kode, $tanggalList) : null;
+    }
+
     public function afstgetposisi($tgl)
     {
         $this->db->query("SET @tgl = ?", [$tgl]);
-        return $this->db->query("
+        $rows = $this->db->query("
             SELECT p.id AS pos_id, p.urutan, p.kode, p.nama, p.bagian,
                    ROUND(IFNULL(g.riil, 0), 2)                                                 AS saldo_riil,
                    ROUND(IFNULL(k.kumulatif, 0) + IFNULL(g.tarik, 0), 2)                       AS saldo_target,
@@ -27,7 +73,9 @@ class Afst_mod extends CI_Model
                    DATEDIFF(pr.selesai, @tgl)                                                  AS hari_tersisa,
                    CASE WHEN pr.selesai IS NOT NULL AND DATEDIFF(pr.selesai, @tgl) > 0
                         THEN ROUND(GREATEST(pr.target_total - IFNULL(g.riil, 0), 0) / DATEDIFF(pr.selesai, @tgl), 2)
-                   END                                                                         AS perlu_per_hari
+                   END                                                                         AS perlu_per_hari,
+                   ROUND(IFNULL(g.tarik, 0), 2)                                                AS tarik_nilai,
+                   IFNULL(pr.progres_termasuk_tarik, 0)                                        AS flag_tarik
             FROM tbl_afstpos p
             LEFT JOIN (
                 SELECT pos_id, SUM(nilai) AS riil, SUM(CASE WHEN jenis = 'tarik' THEN nilai ELSE 0 END) AS tarik
@@ -41,6 +89,29 @@ class Afst_mod extends CI_Model
             WHERE p.aktif = 1
             ORDER BY p.urutan
         ")->result_array();
+
+        // Emas berlabel pos: kurang, progres, dan "perlu per hari" dihitung dari KAS + EMAS. saldo_riil tetap kas saja.
+        // Bila pos tidak punya emas, semua angka sama persis seperti sebelumnya.
+        $emas = $this->afstemaspos($tgl);
+        foreach ($rows as &$r) {
+            $r['emas'] = null; $r['emas_gram'] = null; $r['total'] = null; $r['emas_tanpa_harga'] = false;
+            $e = $emas[$r['kode']] ?? null;
+            if ($e === null) continue;
+            $r['emas_gram'] = $e['gram'];
+            if ($e['nilai'] === null) { $r['emas_tanpa_harga'] = true; continue; }       // ada emas, belum ada harga buyback: tidak dinilai
+            $r['emas'] = round($e['nilai'], 2);
+            $total = (float) $r['saldo_riil'] + $r['emas'];
+            $r['total'] = round($total, 2);
+            $r['kurang'] = round($total - (float) $r['saldo_target'], 2);
+            if ($r['tujuan'] !== null && (float) $r['tujuan'] > 0) {
+                $r['progres_persen'] = round(100 * ($total - ((int) $r['flag_tarik'] === 1 ? (float) $r['tarik_nilai'] : 0)) / (float) $r['tujuan'], 2);
+                if ($r['tenggat'] !== null && (int) $r['hari_tersisa'] > 0) {
+                    $r['perlu_per_hari'] = round(max((float) $r['tujuan'] - $total, 0) / (int) $r['hari_tersisa'], 2);
+                }
+            }
+        }
+        unset($r);
+        return $rows;
     }
 
     // Total kas semua pos (termasuk pos nonaktif) sampai tanggal $tgl (default hari ini).
@@ -314,7 +385,7 @@ class Afst_mod extends CI_Model
     //   progres   = (riil - [penarikan bila periode itu progres_termasuk_tarik]) / tujuan
     // $dari/$sampai 'Y-m-d' (boleh sesudah hari ini: garis target tetap berjalan, riil kosong).
     // Titik dijarangkan agar tidak lebih dari ~$maksTitik; tanggal penarikan & hari ini selalu ikut.
-    public function afstserie($posId, $dari, $sampai, $maksTitik = 220, $sertakanEvent = true)
+    public function afstserie($posId, $dari, $sampai, $maksTitik = 220, $sertakanEvent = true, $posKodeEmas = null)
     {
         $hari = function ($d) { return intdiv(strtotime($d . ' 00:00:00 UTC'), 86400); };
         $tgl  = function ($n) { return gmdate('Y-m-d', $n * 86400); };
@@ -370,8 +441,13 @@ class Afst_mod extends CI_Model
         foreach ($gerak as $g) $gh[] = [$hari($g['tanggal']), (float) $g['nilai'], $g['jenis']];
 
         $out = ['labels' => [], 'riil' => [], 'target' => [], 'tujuan' => [], 'selisih' => [], 'persen' => [], 'persen_target' => [], 'tarik' => $tarikMap];
+
+        // Emas berlabel pos ini (AFG): bila ada, selisih & progres dihitung dari kas + emas; riil tetap kas saja.
+        $emasArr = $posKodeEmas !== null ? $this->afstemasseri($posKodeEmas, array_map($tgl, $daftar)) : null;
+        if ($emasArr !== null) { $out['emas'] = []; $out['total'] = []; }
+
         $i = 0; $riil = 0.0; $tarik = 0.0;
-        foreach ($daftar as $d) {
+        foreach ($daftar as $ki => $d) {
             while ($i < count($gh) && $gh[$i][0] <= $d) {
                 $riil += $gh[$i][1];
                 if ($gh[$i][2] === 'tarik') $tarik += $gh[$i][1];
@@ -381,6 +457,7 @@ class Afst_mod extends CI_Model
 
             if ($mulaiPos !== null && $d < $mulaiPos) {      // sebelum pos dimulai
                 foreach (['riil', 'target', 'tujuan', 'selisih', 'persen', 'persen_target'] as $f) $out[$f][] = null;
+                if ($emasArr !== null) { $out['emas'][] = null; $out['total'][] = null; }
                 continue;
             }
 
@@ -396,8 +473,17 @@ class Afst_mod extends CI_Model
             $out['riil'][]    = $punyaRiil ? round($riil, 2) : null;
             $out['target'][]  = round($target, 2);
             $out['tujuan'][]  = $tujuan;
-            $out['selisih'][] = $punyaRiil ? round($riil - $target, 2) : null;
-            $out['persen'][]  = ($punyaRiil && $tujuan) ? round(100 * ($riil - ($aktif[4] ? $tarik : 0)) / $tujuan, 2) : null;
+            if ($emasArr !== null) {
+                $e = $emasArr[$ki];                                   // null = ada emas tetapi belum ada harga buyback
+                $tot = $punyaRiil ? $riil + ($e ?? 0.0) : null;
+                $out['emas'][]    = ($punyaRiil && $e !== null) ? round($e, 2) : null;
+                $out['total'][]   = $tot === null ? null : round($tot, 2);
+                $out['selisih'][] = $tot === null ? null : round($tot - $target, 2);
+                $out['persen'][]  = ($tot !== null && $tujuan) ? round(100 * ($tot - ($aktif[4] ? $tarik : 0)) / $tujuan, 2) : null;
+            } else {
+                $out['selisih'][] = $punyaRiil ? round($riil - $target, 2) : null;
+                $out['persen'][]  = ($punyaRiil && $tujuan) ? round(100 * ($riil - ($aktif[4] ? $tarik : 0)) / $tujuan, 2) : null;
+            }
             $out['persen_target'][] = $tujuan ? round(100 * $target / $tujuan, 2) : null;
         }
         return $out;

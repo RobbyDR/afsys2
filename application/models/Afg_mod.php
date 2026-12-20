@@ -435,4 +435,51 @@ class Afg_mod extends CI_Model
         $this->db->trans_complete();
         return $this->db->trans_status();
     }
+
+    // =====================================================================
+    // NILAI EMAS PER POS (dipakai AFST untuk progres "kas + emas")
+    // Aturan sama dengan grafik AFG: gramasi yang dimiliki pada tanggal itu x harga BUYBACK terakhir
+    // sebelum/pada tanggal itu. Batang berlabel pos 'umum' tidak dihitung ke pos mana pun.
+    // =====================================================================
+
+    // Per pos pada tanggal $tgl: [kode => ['gram' => float, 'nilai' => float|null]]. nilai null = belum ada harga buyback.
+    public function afgnilaipos($tgl)
+    {
+        if (!$this->afgtersedia()) return [];
+        $b = $this->db->select('harga_buyback')->where('harga_buyback IS NOT NULL', null, false)->where('tanggal <=', $tgl)
+            ->order_by('tanggal', 'DESC')->limit(1)->get('tbl_afg_harga')->row_array();
+        $harga = $b ? (float) $b['harga_buyback'] : null;
+        $rows = $this->db->query("
+            SELECT pos_kode, SUM(qty * gram) AS gram FROM tbl_afg_item
+            WHERE tgl_dapat <= ? AND (tgl_jual IS NULL OR ? < tgl_jual) GROUP BY pos_kode", [$tgl, $tgl])->result_array();
+        $out = [];
+        foreach ($rows as $r) {
+            $g = (float) $r['gram'];
+            $out[$r['pos_kode']] = ['gram' => $g, 'nilai' => $harga === null ? null : $g * $harga];
+        }
+        return $out;
+    }
+
+    // Deret nilai emas satu pos untuk daftar tanggal 'Y-m-d' (urut naik). Mengembalikan array sejajar
+    // (float, atau null bila ada emas tetapi belum ada harga buyback), atau null bila pos ini tidak punya batang berlabel.
+    public function afgnilaiposseri($posKode, array $tanggalList)
+    {
+        if (!$this->afgtersedia()) return null;
+        $items = $this->db->select('gram, qty, tgl_dapat, tgl_jual')->where('pos_kode', $posKode)->get('tbl_afg_item')->result_array();
+        if (!$items) return null;
+        $harga = $this->db->select('tanggal, harga_buyback')->where('harga_buyback IS NOT NULL', null, false)
+            ->order_by('tanggal', 'ASC')->get('tbl_afg_harga')->result_array();
+
+        $out = [];
+        $i = 0; $n = count($harga); $skr = null;
+        foreach ($tanggalList as $d) {
+            while ($i < $n && $harga[$i]['tanggal'] <= $d) { $skr = (float) $harga[$i]['harga_buyback']; $i++; }
+            $gram = 0.0;
+            foreach ($items as $it) {
+                if ($it['tgl_dapat'] <= $d && ($it['tgl_jual'] === null || $d < $it['tgl_jual'])) $gram += (float) $it['qty'] * (float) $it['gram'];
+            }
+            $out[] = ($gram == 0.0) ? 0.0 : ($skr === null ? null : round($gram * $skr, 2));
+        }
+        return $out;
+    }
 }
