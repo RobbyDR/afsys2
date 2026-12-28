@@ -5,16 +5,15 @@ $csrfH = $this->security->get_csrf_hash();
 $saldoRiil = $ringkasan ? (float) $ringkasan['saldo_riil'] : 0;
 ?>
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afst']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
                 <h1 class="h2"><?= html_escape($pos['nama']) ?> <small class="text-muted fs-6"><code><?= html_escape($pos['kode']) ?></code></small></h1>
             </div>
             <div class="col d-flex justify-content-end gap-2">
-                <a href="<?= base_url('afst') ?>" class="btn btn-sm btn-outline-secondary">Dashboard Afst</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afst', 'aktif' => 'dashboard']); ?>
                 <a href="<?= base_url('afst/grafik/' . $pos['kode']) ?>" class="btn btn-sm btn-outline-primary">Grafik</a>
-                <a href="<?= base_url('afst/kelola') ?>" class="btn btn-sm btn-outline-secondary">Kelola</a>
-                <a href="<?= base_url('afk') ?>" class="btn btn-sm btn-outline-secondary">AFK</a>
             </div>
         </div>
 

@@ -17,7 +17,7 @@ $jl = $ringkas['harga_jual'];
                 <h1 class="h2">AFG <small class="text-muted fs-6">Alfatih Family Gold</small></h1>
             </div>
             <div class="col d-flex justify-content-end gap-2">
-                <a href="<?= base_url('afg/harga') ?>" class="btn btn-sm btn-outline-secondary">Riwayat harga</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afg', 'aktif' => 'dashboard']); ?>
             </div>
         </div>
 

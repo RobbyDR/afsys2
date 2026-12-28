@@ -4,13 +4,14 @@ $csrfN = $this->security->get_csrf_token_name();
 $csrfH = $this->security->get_csrf_hash();
 ?>
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afst']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
                 <h1 class="h2"><?= html_escape($judul) ?></h1>
             </div>
             <div class="col d-flex justify-content-end gap-2">
-                <a href="<?= base_url('afst/kelola') ?>" class="btn btn-sm btn-outline-secondary">Kembali ke Kelola</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afst', 'aktif' => 'kelola']); ?>
             </div>
         </div>
 

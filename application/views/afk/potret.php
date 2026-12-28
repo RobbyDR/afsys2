@@ -1,4 +1,5 @@
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afk']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
@@ -9,7 +10,7 @@
                 <input type="date" id="tanggalPotret" class="form-control form-control-sm w-auto" value="<?= html_escape($tanggal) ?>">
                 <button type="button" id="lihatPotret" class="btn btn-sm btn-primary">Lihat</button>
                 <button type="button" id="akhirBulanLalu" class="btn btn-sm btn-outline-secondary" title="Akhir bulan sebelum tanggal ini">Akhir bulan lalu</button>
-                <a href="<?= base_url('afk') ?>" class="btn btn-sm btn-outline-secondary">Dashboard</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afk', 'aktif' => 'potret']); ?>
             </div>
         </div>
 

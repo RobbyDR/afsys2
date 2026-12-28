@@ -1,4 +1,5 @@
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afk']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
@@ -10,51 +11,7 @@
 
                 <div class="btn-group" role="group" aria-label="Basic example">
                     <button type="button" class="btn btn-sm btn-primary" title="Tambah" data-bs-toggle="modal" data-bs-target="#tambahafkjurnalModal">Tambah</button>
-                    <!-- <button type="button" id="jurnalkeuangan" class="btn btn-sm btn-primary" title="Jurnal Keuangan">Jurnal Keuangan</button> -->
-                    <!-- <button id="btnGroupDrop1" type="button" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span data-feather="refresh-ccw" class="align-text-bottom"></span>
-                        </button> -->
-                    <!-- <ul class="dropdown-menu" aria-labelledby="btnGroupDrop1">
-                            <li>
-                                <button type="button" class="dropdown-item" id="updaterekap">
-                                    Update Rekap
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="dropdown-item" id="updatesaldo">
-                                    Update Saldo Keseluruhan
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="dropdown-item" id="updatesaldo2">
-                                    Update Saldo Bulanan
-                                </button>
-                            </li>
-                        </ul> -->
-                    <a href="#" id="dashboard"
-                        rel="noopener noreferrer"
-                        class="btn btn-sm btn-outline-warning"
-                        title="goto dashboard">
-                        Dashboard
-                    </a>
-                    <a href="#" id="insight"
-                        rel="noopener noreferrer"
-                        class="btn btn-sm btn-outline-warning"
-                        title="goto insight">
-                        Insight
-                    </a>
-                    <a href="#" id="grafik"
-                        rel="noopener noreferrer"
-                        class="btn btn-sm btn-outline-warning"
-                        title="goto grafik keuangan">
-                        <span data-feather="pie-chart"></span>
-                    </a>
-                    <a href="#" id="updatesaldo"
-                        rel="noopener noreferrer"
-                        class="btn btn-sm btn-outline-warning"
-                        title="refresh">
-                        <span data-feather="refresh-cw"></span>
-                    </a>
+                    <?php $this->load->view('_partial/menu_modul', ['modul' => 'afk', 'aktif' => 'jurnal']); ?>
 
 
                     <select class="form-select form-select-sm me-1" id="bulanselect">
@@ -170,8 +127,6 @@
         $("#catid").on("change", async function() {
             updateSaldo(saldoawal);
         });
-
-        $("#updatesaldo").click(() => window.location.href = '<?= base_url('afk/afkrefreshallsaldo') ?>');
 
         // Validasi tambahan sebelum submit form Tambah: pastikan saku/bni/bnik
         // benar-benar angka. (Validasi utama tetap di server - lihat _validasiNominal
@@ -311,17 +266,3 @@
     });
 </script>
 
-<script>
-    $(document).ready(function() {
-        $("#updaterekap").click(() => window.location.href = '<?= base_url('afk/afkupdaterekap') ?>');
-        $("#insight").on("click", function() {
-            window.location.href = '<?= base_url('afk/insight') ?>';
-        });
-        $("#dashboard").on("click", function() {
-            window.location.href = '<?= base_url('afk') ?>';
-        });
-        $("#grafik").on("click", function() {
-            window.location.href = '<?= base_url('afk/grafik') ?>';
-        });
-    });
-</script>

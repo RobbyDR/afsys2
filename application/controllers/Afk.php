@@ -514,11 +514,13 @@ class Afk extends CI_Controller
         $rekapOk = $this->_afkupdaterekap2core(); // sekalian generate ulang rekap
 
         if ($saldoOk && $rekapOk) {
-            $this->session->set_flashdata('success', 'Berhasil refresh saldo (v2)');
+            $this->session->set_flashdata('success', 'Berhasil refresh data: saldo berjalan dan rekap dihitung ulang.');
         } else {
             $this->session->set_flashdata('error', 'Sebagian proses refresh gagal, perubahan yang gagal sudah di-rollback.');
         }
-        redirect("afk/afkjurnal");
+        // Kembali ke halaman asal (menu Refresh ada di semua halaman AFK). Hanya alamat di aplikasi ini yang dipakai.
+        $referer = (string) $this->input->server('HTTP_REFERER');
+        redirect(($referer !== '' && strpos($referer, base_url()) === 0) ? $referer : 'afk/afkjurnal');
     }
 
     //===REKAP

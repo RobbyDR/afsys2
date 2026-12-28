@@ -1,4 +1,5 @@
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afst']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
@@ -16,7 +17,7 @@
                     <button type="button" class="btn btn-outline-secondary btn-mode active" data-mode="rp">Rupiah</button>
                     <button type="button" class="btn btn-outline-secondary btn-mode" data-mode="persen">Progres %</button>
                 </div>
-                <a href="<?= base_url('afst/grafik') ?>" class="btn btn-sm btn-outline-secondary">Semua pos</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afst', 'aktif' => 'grafik']); ?>
                 <a href="<?= base_url('afst/pos/' . $pos['kode']) ?>" class="btn btn-sm btn-outline-secondary">Detail pos</a>
             </div>
         </div>

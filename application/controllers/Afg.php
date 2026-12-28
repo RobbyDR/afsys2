@@ -136,6 +136,29 @@ class Afg extends CI_Controller
         $this->_pesan($p['teks'], $p['tipe'], $kembali);
     }
 
+    // Ubah satu baris riwayat harga (jual, buyback, catatan). Tanggal tidak bisa diubah (hapus lalu catat ulang).
+    public function hargaubah($tgl = null)
+    {
+        if (!$this->input->post()) redirect('afg/harga');
+        $this->_wajibTerpasang();
+
+        $tgl = $this->_tanggal($tgl);
+        if ($tgl === null || !$this->Afg_mod->afghargabytanggal($tgl)) $this->_pesan('Data harga tidak ditemukan.', 'danger', 'afg/harga');
+
+        $jual = $this->_angka($this->input->post('harga_jual', true), 0.01, 1000000000);
+        $buy  = $this->_angka($this->input->post('harga_buyback', true), 0.01, 1000000000);
+        if ($jual === false || $buy === false) $this->_pesan('Harga harus berupa angka lebih dari 0 (Rupiah per gram).', 'danger', 'afg/harga');
+        if ($jual === null && $buy === null) $this->_pesan('Isi minimal salah satu: harga jual atau harga buyback. Untuk membuang data, gunakan Hapus.', 'danger', 'afg/harga');
+        if ($jual !== null && $buy !== null && $buy > $jual) {
+            $this->_pesan('Harga buyback tidak mungkin lebih tinggi dari harga jual. Kemungkinan tertukar.', 'danger', 'afg/harga');
+        }
+        $ket = trim((string) $this->input->post('catatan', true));
+        if (strlen($ket) > 255) $this->_pesan('Catatan maksimal 255 karakter.', 'danger', 'afg/harga');
+
+        $r = $this->Afg_mod->afghargaubah($tgl, $jual, $buy, $ket);
+        $this->_pesan('Harga ' . date('d-m-Y', strtotime($tgl)) . ' diperbarui' . ($r['berubah'] ? ' (sumber menjadi manual).' : '.'), 'success', 'afg/harga');
+    }
+
     public function hargahapus($tgl = null)
     {
         if (!$this->input->post()) redirect('afg/harga');

@@ -1,4 +1,5 @@
 <div class="container-fluid scrollarea py-3">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afk']); ?>
     <div class="row">
         <div class="col-12 mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
 
@@ -9,30 +10,7 @@
 
 
             <div class="btn-group" role="group" aria-label="Navigasi Bulan">
-                <a href="#" id="dashboard"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto dashboard keuangan">
-                    Dashboard
-                </a>
-                <a href="#" id="jurnal"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto jurnal keuangan">
-                    Jurnal
-                </a>
-                <a href="#" id="insight"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto insight">
-                    Insight
-                </a>
-                <a href="#" id="updaterekap"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="refresh">
-                    <span data-feather="refresh-cw"></span>
-                </a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afk', 'aktif' => 'grafik']); ?>
 
             </div>
         </div>
@@ -222,17 +200,3 @@
 </script>
 
 
-<script>
-    $(document).ready(function() {
-        $("#updaterekap").click(() => window.location.href = '<?= base_url('afk/afkupdaterekap') ?>');
-        $("#insight").on("click", function() {
-            window.location.href = '<?= base_url('afk/insight') ?>';
-        });
-        $("#jurnal").on("click", function() {
-            window.location.href = '<?= base_url('afk/afkjurnal') ?>';
-        });
-        $("#dashboard").on("click", function() {
-            window.location.href = '<?= base_url('afk') ?>';
-        });
-    });
-</script>
