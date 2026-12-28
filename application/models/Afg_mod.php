@@ -78,6 +78,23 @@ class Afg_mod extends CI_Model
             ->order_by('tanggal', 'DESC')->limit(1)->get('tbl_afg_harga')->row_array();
     }
 
+    // Ubah harga satu tanggal PERSIS seperti yang dikirim (kolom kosong = NULL; beda dengan afghargasimpan yang mempertahankan nilai lama).
+    // Bila angka jual/buyback berubah, sumber menjadi 'manual'. Mengembalikan ['ada' => bool, 'berubah' => bool].
+    public function afghargaubah($tgl, $jual, $buyback, $catatan)
+    {
+        $lama = $this->afghargabytanggal($tgl);
+        if (!$lama) return ['ada' => false, 'berubah' => false];
+        $beda = function ($a, $b) {
+            if ($a === null || $b === null) return $a !== $b;
+            return abs((float) $a - (float) $b) > 0.005;
+        };
+        $berubah = $beda($lama['harga_jual'], $jual) || $beda($lama['harga_buyback'], $buyback);
+        $data = ['harga_jual' => $jual, 'harga_buyback' => $buyback, 'catatan' => substr((string) $catatan, 0, 255)];
+        if ($berubah) $data['sumber'] = 'manual';
+        $this->db->where('tanggal', $tgl)->update('tbl_afg_harga', $data);
+        return ['ada' => true, 'berubah' => $berubah];
+    }
+
     public function afghargahapus($tgl)
     {
         $this->db->where('tanggal', $tgl)->delete('tbl_afg_harga');

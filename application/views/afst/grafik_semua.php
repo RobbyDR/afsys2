@@ -1,4 +1,5 @@
 <div class="container-fluid scrollarea">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afst']); ?>
     <div class="row ">
         <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
             <div class="col">
@@ -11,8 +12,7 @@
                     <button type="button" class="btn btn-outline-primary btn-rentang active" data-rentang="12b">12 bulan</button>
                     <button type="button" class="btn btn-outline-primary btn-rentang" data-rentang="semua">Semua</button>
                 </div>
-                <a href="<?= base_url('afst') ?>" class="btn btn-sm btn-outline-secondary">Dashboard Afst</a>
-                <a href="<?= base_url('afst/kelola') ?>" class="btn btn-sm btn-outline-secondary">Kelola</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afst', 'aktif' => 'grafik']); ?>
             </div>
         </div>
 

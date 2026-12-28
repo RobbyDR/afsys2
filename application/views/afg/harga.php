@@ -12,7 +12,7 @@ $csrfH = $this->security->get_csrf_hash();
                 <h1 class="h2">Riwayat harga emas</h1>
             </div>
             <div class="col d-flex justify-content-end gap-2">
-                <a href="<?= base_url('afg') ?>" class="btn btn-sm btn-outline-secondary">Kembali ke AFG</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afg', 'aktif' => 'harga']); ?>
             </div>
         </div>
 
@@ -63,22 +63,31 @@ $csrfH = $this->security->get_csrf_hash();
             <div class="card mb-3">
                 <div class="card-body">
                     <h5 class="card-title">Semua data harga <small class="text-muted fs-6">(<?= count($harga) ?> tanggal)</small></h5>
+                    <p class="small text-muted">Ubah harga jual, buyback, atau catatan, lalu klik <strong>Simpan</strong> pada barisnya. Kolom yang dikosongkan menjadi kosong
+                        (minimal salah satu harga harus terisi). Tanggal tidak bisa diubah: hapus lalu catat ulang. Bila angkanya berubah, sumber data menjadi "manual".</p>
                     <div class="table-responsive">
                         <table class="table table-sm align-middle table-hover mb-0">
                             <thead class="table-secondary">
                                 <tr><th>Tanggal</th><th class="text-end">Jual / g</th><th class="text-end">Buyback / g</th><th class="text-end" title="(jual - buyback) / jual">Selisih</th><th>Sumber</th><th>Catatan</th><th></th></tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($harga as $h): ?>
-                                    <?php $spread = ($h['harga_jual'] !== null && $h['harga_buyback'] !== null && (float) $h['harga_jual'] > 0) ? 100 * ((float) $h['harga_jual'] - (float) $h['harga_buyback']) / (float) $h['harga_jual'] : null; ?>
+                                <?php foreach ($harga as $n => $h): ?>
+                                    <?php $spread = ($h['harga_jual'] !== null && $h['harga_buyback'] !== null && (float) $h['harga_jual'] > 0) ? 100 * ((float) $h['harga_jual'] - (float) $h['harga_buyback']) / (float) $h['harga_jual'] : null; $fid = 'hg' . (int) $n; ?>
                                     <tr>
-                                        <td><?= $tgl($h['tanggal']) ?></td>
-                                        <td class="text-end"><?= $rp($h['harga_jual']) ?></td>
-                                        <td class="text-end"><?= $rp($h['harga_buyback']) ?></td>
+                                        <td class="text-nowrap"><?= $tgl($h['tanggal']) ?>
+                                            <form id="<?= $fid ?>" action="<?= base_url('afg/hargaubah/' . $h['tanggal']) ?>" method="POST">
+                                                <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
+                                            </form>
+                                        </td>
+                                        <td><input form="<?= $fid ?>" type="number" step="any" min="0" name="harga_jual" class="form-control form-control-sm text-end" style="min-width:120px"
+                                                value="<?= $h['harga_jual'] === null ? '' : html_escape((string) (float) $h['harga_jual']) ?>"></td>
+                                        <td><input form="<?= $fid ?>" type="number" step="any" min="0" name="harga_buyback" class="form-control form-control-sm text-end" style="min-width:120px"
+                                                value="<?= $h['harga_buyback'] === null ? '' : html_escape((string) (float) $h['harga_buyback']) ?>"></td>
                                         <td class="text-end text-muted"><?= $spread === null ? '-' : number_format($spread, 1, ',', '.') . '%' ?></td>
                                         <td><?= html_escape($h['sumber']) ?></td>
-                                        <td class="small"><?= html_escape($h['catatan']) ?></td>
-                                        <td class="text-end">
+                                        <td><input form="<?= $fid ?>" type="text" name="catatan" maxlength="255" class="form-control form-control-sm" style="min-width:160px" value="<?= html_escape($h['catatan']) ?>"></td>
+                                        <td class="text-end text-nowrap">
+                                            <button form="<?= $fid ?>" type="submit" class="btn btn-sm btn-secondary py-0">Simpan</button>
                                             <form action="<?= base_url('afg/hargahapus/' . $h['tanggal']) ?>" method="POST" class="d-inline" onsubmit="return confirm('Hapus data harga tanggal ini?');">
                                                 <input type="hidden" name="<?= $csrfN ?>" value="<?= $csrfH ?>">
                                                 <button type="submit" class="btn btn-sm btn-outline-danger py-0">Hapus</button>

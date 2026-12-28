@@ -17,7 +17,7 @@ foreach ($trx as $t) { if ($t['jenis'] === 'beli') $kunci = true; }
                     <?= $terjual ? '<span class="badge bg-secondary fs-6">terjual</span>' : '' ?></h1>
             </div>
             <div class="col d-flex justify-content-end gap-2">
-                <a href="<?= base_url('afg') ?>" class="btn btn-sm btn-outline-secondary">Kembali ke AFG</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afg', 'aktif' => 'dashboard']); ?>
             </div>
         </div>
 

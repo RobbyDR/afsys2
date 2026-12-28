@@ -26,6 +26,7 @@ $tanggal = (int)$baseDate->format('d');
 
 
 <div class="container-fluid scrollarea py-3">
+    <?php $this->load->view('_partial/tab_modul', ['aktif' => 'afk']); ?>
     <div class="row">
         <div class="col-12 mb-3 border-bottom pb-2 d-flex justify-content-between align-items-center">
 
@@ -36,30 +37,7 @@ $tanggal = (int)$baseDate->format('d');
 
 
             <div class="btn-group" role="group" aria-label="Navigasi Bulan">
-                <a href="#" id="dashboard"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto dashboard keuangan">
-                    Dashboard
-                </a>
-                <a href="#" id="jurnal"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto jurnal keuangan">
-                    Jurnal
-                </a>
-                <a href="#" id="grafik"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="goto grafik keuangan">
-                    <span data-feather="pie-chart"></span>
-                </a>
-                <a href="#" id="updaterekap"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline-warning"
-                    title="refresh">
-                    <span data-feather="refresh-cw"></span>
-                </a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afk', 'aktif' => 'insight']); ?>
 
                 <a href="<?= base_url('afk/insight/' . $prevMonth->format('Y-m-d')) ?>"
                     rel="noopener noreferrer"
@@ -375,17 +353,3 @@ $tanggal = (int)$baseDate->format('d');
     });
 </script>
 
-<script>
-    $(document).ready(function() {
-        $("#updaterekap").click(() => window.location.href = '<?= base_url('afk/afkupdaterekap') ?>');
-        $("#jurnal").on("click", function() {
-            window.location.href = '<?= base_url('afk/afkjurnal') ?>';
-        });
-        $("#dashboard").on("click", function() {
-            window.location.href = '<?= base_url('afk') ?>';
-        });
-        $("#grafik").on("click", function() {
-            window.location.href = '<?= base_url('afk/grafik') ?>';
-        });
-    });
-</script>

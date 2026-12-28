@@ -9,27 +9,8 @@
                 <!-- <button type="button" class="btn btn-primary btn-sm mx-1" data-bs-toggle="modal" data-bs-target="#tambahModal">Tambah</button> -->
                 <!-- <button type="button" class="btn btn-primary btn-sm disabled">Laporan Bulanan</button> -->
 
-                <div class="btn-group" role="group" aria-label="Basic example">
-                    <button type="button" id="insight" class="btn btn-sm btn-warning" title="Insight">Insight</button>
-                    <button type="button" id="jurnalkeuangan" class="btn btn-sm btn-primary" title="Jurnal Keuangan">Jurnal Keuangan</button>
-                    <button type="button" id="potret" class="btn btn-sm btn-info" title="Posisi keuangan pada tanggal tertentu">Potret</button>
-                    <button type="button" id="afst" class="btn btn-sm btn-success" title="Sedekah & Tabungan">Afst</button>
-                    <div class="btn-group" role="group">
-                        <a href="#" id="grafik"
-                            rel="noopener noreferrer"
-                            class="btn btn-sm btn-primary"
-                            title="goto grafik keuangan">
-                            <span data-feather="pie-chart"></span>
-                        </a>
-                        <button id="btnGroupDrop1" type="button" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                            <!-- <i data-feather="refresh-ccw"></i> -->
-                            <span data-feather="refresh-ccw" class="align-text-bottom"></span>
-                        </button>
-                        <ul class="dropdown-menu" aria-labelledby="btnGroupDrop1">
-                            <li><a class="dropdown-item" href="#" id="updaterekap">Update Rekap Keseluruhan</a></li>
-                            <li><a class="dropdown-item" href="<?= base_url('afk/akun') ?>">Kelola Akun</a></li>
-                        </ul>
-                    </div>
+                <div class="btn-group" role="group" aria-label="Menu AFK">
+                    <?php $this->load->view('_partial/menu_modul', ['modul' => 'afk', 'aktif' => 'dashboard']); ?>
                 </div>
             </div>
         </div>
@@ -256,18 +237,6 @@
 
 <script>
     $(document).ready(function() {
-        $("#jurnalkeuangan").on("click", function() {
-            window.location.href = '<?= base_url('afk/afkjurnal') ?>';
-        });
-        $("#insight").on("click", function() {
-            window.location.href = '<?= base_url('afk/insight') ?>';
-        });
-        $("#grafik").on("click", function() {
-            window.location.href = '<?= base_url('afk/grafik') ?>';
-        });
-        $("#updaterekap").click(() => window.location.href = '<?= base_url('afk/afkupdaterekap') ?>');
-        $("#potret").click(() => window.location.href = '<?= base_url('afk/potret') ?>');
-        $("#afst").click(() => window.location.href = '<?= base_url('afst') ?>');
 
         $("#pilihbulan, #pilihtahun").on("change", afkgetrekaptanggal);
         $("#pilihtahun2").on("change", afkgetrekapbulan);

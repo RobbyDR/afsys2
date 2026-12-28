@@ -14,9 +14,7 @@ $namaBagian = ['sedekah' => 'Sedekah', 'tabungan' => 'Tabungan'];
                 <input type="date" id="tanggalAfst" class="form-control form-control-sm w-auto" value="<?= html_escape($tanggal) ?>">
                 <button type="button" id="lihatAfst" class="btn btn-sm btn-primary">Lihat</button>
                 <button type="button" id="hariIniAfst" class="btn btn-sm btn-outline-secondary">Hari ini</button>
-                <a href="<?= base_url('afst/grafik') ?>" class="btn btn-sm btn-outline-primary">Grafik</a>
-                <a href="<?= base_url('afst/kelola') ?>" class="btn btn-sm btn-outline-secondary">Kelola</a>
-                <a href="<?= base_url('afk') ?>" class="btn btn-sm btn-outline-secondary">AFK</a>
+                <?php $this->load->view('_partial/menu_modul', ['modul' => 'afst', 'aktif' => 'dashboard']); ?>
             </div>
         </div>
 

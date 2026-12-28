@@ -24,6 +24,24 @@
     <script src="<?= base_url() ?>assets/DataTables/datatables.min.js"></script>
     <!-- <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.2/dist/chart.umd.js" integrity="sha384-eI7PSr3L1XLISH8JdDII5YN/njoSsxfbrkCTnJrzXt+ENP5MOVBxD+l6sEG4zoLp" crossorigin="anonymous"></script> -->
     <script src="<?= base_url() ?>assets/js/chart.js"></script>
+    <script>
+        // assets/js/dashboard.js (template Bootstrap) membuat grafik contoh pada #myChart di SETIAP halaman. Kanvas itu tidak ada,
+        // sehingga Chart.js mencatat galat "Failed to create chart: can't acquire context from the given item" di konsol.
+        // Pemanggilan tanpa kanvas dilewati HANYA bila berasal dari dashboard.js; galat grafik di halaman lain tetap terlihat.
+        (function() {
+            if (!window.Chart || !window.Proxy) return;
+            const Asli = window.Chart;
+            const Bungkus = new Proxy(Asli, {
+                construct(target, args, newTarget) {
+                    if ((args[0] === null || args[0] === undefined) && /dashboard\.js/.test(new Error().stack || '')) {
+                        return {destroy() {}, update() {}, resize() {}, render() {}, data: {datasets: []}};
+                    }
+                    return Reflect.construct(target, args, newTarget === Bungkus ? target : newTarget);
+                }
+            });
+            window.Chart = Bungkus;
+        })();
+    </script>
     <script src="<?= base_url() ?>assets/js/feather.min.js"></script>
     <script src="<?= base_url() ?>assets/js/dashboard.js"></script>
     <script src="<?= base_url() ?>assets/js/sidebars.js"></script>
@@ -201,9 +219,22 @@
         </symbol>
     </svg>
 
-    <?php if ($this->session->flashdata('msg')): ?>
-        <div class="alert alert-<?= $this->session->flashdata('msg_type'); ?> alert-dismissible fade show position-fixed bottom-0 end-0 mb-5 me-5" role="alert">
-            <?= $this->session->flashdata('msg'); ?>
+    <?php
+    // Pesan sekali-tampil: 'msg' + 'msg_type' (bentuk lama), atau 'success' / 'error' (dipakai aksi AFK).
+    $flashTeks = $this->session->flashdata('msg');
+    $flashTipe = $this->session->flashdata('msg_type');
+    if (!$flashTeks && $this->session->flashdata('success')) {
+        $flashTeks = $this->session->flashdata('success');
+        $flashTipe = 'success';
+    } elseif (!$flashTeks && $this->session->flashdata('error')) {
+        $flashTeks = $this->session->flashdata('error');
+        $flashTipe = 'danger';
+    }
+    if (is_array($flashTeks)) $flashTeks = implode(' ', array_map('strval', $flashTeks));
+    ?>
+    <?php if ($flashTeks): ?>
+        <div class="alert alert-<?= html_escape($flashTipe ?: 'info'); ?> alert-dismissible fade show position-fixed bottom-0 end-0 mb-5 me-5" role="alert">
+            <?= $flashTeks; ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
